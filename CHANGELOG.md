@@ -15,7 +15,11 @@
   `false`, and between a decimal and a string are an error (#181)
 * `round` on a decimal rounds it instead of returning `0`. It returns an integer when the
   precision is `0` or less, and a float otherwise (#181)
+* `split` keeps empty strings at the start and in the middle of the result, and drops only the
+  ones at the end: `"a,,b" | split: ","` returns `["a", "", "b"]` instead of `["a", "b"]`, and
+  `",a" | split: ","` returns `["", "a"]`
 
+# 1.5.0 (2026-12-02)
 
 ## Enhancements
 
