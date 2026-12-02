@@ -23,4 +23,4 @@ context = Liquid::Context.new(JSON.parse(ARGV[1]))
 context.add_filters(SubstituteFilter)
 
 
-puts Liquid::Template.parse(ARGV[0], error_mode: :strict, line_numbers: true).render(context)
+print Liquid::Template.parse(ARGV[0], error_mode: :strict, line_numbers: true).render(context)
