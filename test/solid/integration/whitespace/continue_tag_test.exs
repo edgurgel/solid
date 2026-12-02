@@ -1,18 +1,18 @@
 import WhitespaceTrimHelper
 
-# test_permutations "continue tag outside for body" do
-# """
-# ########################
+test_permutations "continue tag outside for body" do
+  """
+  ########################
 
-# this should print
+  this should print
 
-# {% continue %}
+  {% continue %}
 
-# this should not print
+  this should not print
 
-# ########################
-# """
-# end
+  ########################
+  """
+end
 
 test_permutations "continue tag inside for body" do
   """
