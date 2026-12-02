@@ -1,0 +1,38 @@
+{%- assign capacity = capacity | to_decimal -%}
+{%- assign price = price | to_decimal -%}
+Output
+{% for n in numbers -%}
+{%- assign d = n | to_decimal -%}
+{{ d }}|{{ d | append: "" }}|{{ d | prepend: "<" }}|{{ d | size }}
+{% endfor %}
+String filters
+{{ capacity | append: "cm3" }}
+{{ "cm3" | prepend: capacity }}
+{{ price | upcase }}|{{ price | downcase }}|{{ price | capitalize }}
+{{ price | replace: ".", "," }}|{{ price | replace_first: "9", "x" }}|{{ price | remove: "9" }}
+{{ capacity | split: "." | join: "-" }}
+{{ price | slice: 0, 3 }}|{{ price | truncate: 4, "" }}|{{ price | strip }}|{{ price | escape }}
+{{ price | url_encode }}|{{ capacity | default: "none" }}
+
+Collections
+{{ price | uniq }}|{{ price | uniq | join: "," }}|{{ price | uniq | first }}
+{{ price | uniq | append: "" }}
+{%- assign one = price | uniq %}
+{{ one | concat: one | join: "+" }}
+
+Math
+{{ capacity | plus: 1 }}|{{ price | times: 2 }}|{{ capacity | divided_by: price }}|{{ price | divided_by: 2 }}
+{{ price | round }}|{{ price | round: 1 }}|{{ capacity | round: -2 }}|{{ price | ceil }}|{{ price | floor }}
+{{ price | abs }}|{{ price | minus: 0.9 }}|{{ price | modulo: 7 }}|{{ price | at_least: 30 }}|{{ price | at_most: 30 }}
+
+Comparisons
+{%- assign same_price = "19.9" | to_decimal %}
+{% if capacity == 1995 %}a{% endif %}|{% if price == 19.9 %}b{% endif %}|{% if price == same_price %}c{% endif %}|{% if price != 19 %}d{% endif %}
+{% if price < 100 %}e{% endif %}|{% if price >= 19.9 %}f{% endif %}|{% if 20 > price %}g{% endif %}|{% if price < same_price %}h{% endif %}
+{% if price == "19.9" %}i{% endif %}|{% if price > nil %}j{% endif %}|{% if price %}k{% endif %}|{% if price == empty %}l{% endif %}|{% if price == blank %}m{% endif %}
+
+Assign and capture
+{%- capture c %}{{ capacity }}cm3{% endcapture %}
+{{ c }}
+{%- assign label = capacity | append: " cm3" %}
+{{ label }}

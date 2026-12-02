@@ -727,9 +727,8 @@ defmodule Solid.StandardFilter do
   #   to_string(datetime)
   # end
 
-  defp to_str(input) when is_map(input) and not is_struct(input), do: Solid.Inspect.inspect(input)
-  defp to_str(input) when is_map(input), do: inspect(input)
-  defp to_str(input) when is_list(input), do: Solid.Inspect.inspect(input)
+  defp to_str(%Decimal{} = input), do: Solid.NumberHelper.decimal_to_string(input)
+  defp to_str(input) when is_map(input) or is_list(input), do: Solid.Inspect.inspect(input)
 
   defp to_str(input) when is_float(input), do: Solid.NumberHelper.float_to_string(input)
 
@@ -886,6 +885,13 @@ defmodule Solid.StandardFilter do
       |> Decimal.to_float()
       |> Kernel.+(0.0)
     end
+  end
+
+  def round(%Decimal{} = input, precision) do
+    precision = to_integer(precision)
+    result = Decimal.round(input, precision)
+
+    if precision <= 0, do: Decimal.to_integer(result), else: Decimal.to_float(result)
   end
 
   def round(_, _), do: 0

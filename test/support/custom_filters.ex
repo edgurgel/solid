@@ -23,4 +23,6 @@ defmodule Solid.CustomFilters do
   def asset_url(input) do
     input
   end
+
+  def to_decimal(input), do: input |> to_string() |> Decimal.new()
 end
