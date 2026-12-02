@@ -1,4 +1,21 @@
-# 1.5.0 (2026-12-02)
+# Unreleased
+
+## Bug fixes
+
+* Decimals (`Decimal` structs) passed to string filters such as `append`, `upcase` or `split`
+  render as numbers instead of `Decimal.new("1995")` (#181)
+* Decimals render in fixed-point notation, without trailing zeros and with at least one digit
+  after the point, both in `{{ decimal }}` and in string filters: `Decimal.new("1995")` renders
+  `1995.0`, `Decimal.new("1.50")` renders `1.5` and `Decimal.new("1E+20")` renders
+  `100000000000000000000.0`. Inside a hash or list passed to a string filter, a decimal renders
+  as `0.1995e4` (#181)
+* Decimals compare by value with numbers and other decimals, so `{% if price == 19.9 %}` and
+  `{% if price < 100 %}` work. Before, `==` with a number was always `false` and a decimal was
+  always greater than any number. `<`, `<=`, `>` and `>=` between a decimal and `nil` are
+  `false`, and between a decimal and a string are an error (#181)
+* `round` on a decimal rounds it instead of returning `0`. It returns an integer when the
+  precision is `0` or less, and a float otherwise (#181)
+
 
 ## Enhancements
 

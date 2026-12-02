@@ -5,6 +5,23 @@ defmodule Solid.StandardFilterTest do
 
   @loc %Solid.Parser.Loc{line: 1, column: 1}
 
+  describe "string filters on structs" do
+    test "decimals use their text form" do
+      assert StandardFilter.append(Decimal.new("1995"), "cm3") == "1995.0cm3"
+      assert StandardFilter.prepend("x", Decimal.new("1995")) == "1995.0x"
+      assert StandardFilter.upcase(Decimal.new("1.50")) == "1.5"
+    end
+
+    test "use the struct's String.Chars implementation" do
+      assert StandardFilter.append(~D[2024-01-02], "!") == "2024-01-02!"
+    end
+
+    test "fall back to inspect when the struct has no String.Chars implementation" do
+      assert StandardFilter.append(%Solid.Parser.Loc{line: 1, column: 2}, "") ==
+               inspect(%Solid.Parser.Loc{line: 1, column: 2})
+    end
+  end
+
   describe "apply/4" do
     test "basic filter" do
       assert StandardFilter.apply("upcase", ["ac"], @loc, []) == {:ok, "AC"}

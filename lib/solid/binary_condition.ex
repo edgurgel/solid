@@ -100,6 +100,22 @@ defmodule Solid.BinaryCondition do
 
   def eval({_v1, :contains, _v2}), do: {:ok, false}
 
+  # Decimals compare by value with numbers and other decimals
+  def eval({%Decimal{} = v1, op, v2}) when is_number(v2) or is_struct(v2, Decimal),
+    do: compare_decimals(v1, op, v2)
+
+  def eval({v1, op, %Decimal{} = v2}) when is_number(v1),
+    do: compare_decimals(v1, op, v2)
+
+  def eval({%Decimal{}, op, nil}) when op in @relational_operators, do: {:ok, false}
+  def eval({nil, op, %Decimal{}}) when op in @relational_operators, do: {:ok, false}
+
+  def eval({%Decimal{}, op, v2}) when op in @relational_operators and is_binary(v2),
+    do: {:error, "comparison of Decimal with String failed"}
+
+  def eval({v1, op, %Decimal{}}) when op in @relational_operators and is_binary(v1),
+    do: {:error, "comparison of String with Decimal failed"}
+
   def eval({v1, :<=, nil}) when is_number(v1), do: {:ok, false}
   def eval({v1, :<, nil}) when is_number(v1), do: {:ok, false}
   def eval({nil, :>=, v2}) when is_number(v2), do: {:ok, false}
@@ -122,4 +138,24 @@ defmodule Solid.BinaryCondition do
 
   def eval({v1, :<>, v2}), do: {:ok, apply(Kernel, :!=, [v1, v2])}
   def eval({v1, op, v2}), do: {:ok, apply(Kernel, op, [v1, v2])}
+
+  defp compare_decimals(v1, op, v2) do
+    order = Decimal.compare(to_decimal(v1), to_decimal(v2))
+
+    result =
+      case op do
+        :== -> order == :eq
+        op when op in @not_equal_operators -> order != :eq
+        :< -> order == :lt
+        :<= -> order != :gt
+        :> -> order == :gt
+        :>= -> order != :lt
+      end
+
+    {:ok, result}
+  end
+
+  defp to_decimal(%Decimal{} = decimal), do: decimal
+  defp to_decimal(integer) when is_integer(integer), do: Decimal.new(integer)
+  defp to_decimal(float) when is_float(float), do: Decimal.from_float(float)
 end

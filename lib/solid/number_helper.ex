@@ -37,4 +37,45 @@ defmodule Solid.NumberHelper do
       Decimal.to_string(decimal, :xsd)
     end
   end
+
+  @doc """
+  Text form of a decimal: fixed-point, without trailing zeros, and with at
+  least one digit after the point.
+
+      1995     -> "1995.0"
+      19.90    -> "19.9"
+      1E-7     -> "0.0000001"
+      1E+20    -> "100000000000000000000.0"
+  """
+  @spec decimal_to_string(Decimal.t()) :: String.t()
+  def decimal_to_string(%Decimal{coef: coef} = decimal) when coef in [:NaN, :inf],
+    do: Decimal.to_string(decimal)
+
+  def decimal_to_string(%Decimal{} = decimal) do
+    string = decimal |> Decimal.normalize() |> Decimal.to_string(:normal)
+    if String.contains?(string, "."), do: string, else: string <> ".0"
+  end
+
+  @doc """
+  Form of a decimal inside an inspected map or list: `0.<digits>e<exponent>`,
+  without trailing zeros.
+
+      1995     -> "0.1995e4"
+      19.90    -> "0.199e2"
+      1E-7     -> "0.1e-6"
+      0        -> "0.0"
+  """
+  @spec decimal_inspect(Decimal.t()) :: String.t()
+  def decimal_inspect(%Decimal{coef: coef} = decimal) when coef in [:NaN, :inf],
+    do: Decimal.to_string(decimal)
+
+  def decimal_inspect(%Decimal{sign: sign, coef: 0}),
+    do: if(sign < 0, do: "-0.0", else: "0.0")
+
+  def decimal_inspect(%Decimal{} = decimal) do
+    %Decimal{sign: sign, coef: coef, exp: exp} = Decimal.normalize(decimal)
+    digits = Integer.to_string(coef)
+    exponent = exp + String.length(digits)
+    "#{if sign < 0, do: "-"}0.#{digits}e#{exponent}"
+  end
 end

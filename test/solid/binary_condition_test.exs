@@ -138,5 +138,31 @@ defmodule Solid.BinaryConditionTest do
       assert eval({"jose", :<, 1.0}) == {:ok, false}
       assert eval({1.0, :==, "jose"}) == {:ok, false}
     end
+
+    test "decimals compare by value" do
+      decimal = Decimal.new("19.90")
+
+      assert eval({decimal, :==, 19.9}) == {:ok, true}
+      assert eval({decimal, :==, Decimal.new("19.9")}) == {:ok, true}
+      assert eval({decimal, :!=, 19}) == {:ok, true}
+      assert eval({decimal, :<, 100}) == {:ok, true}
+      assert eval({20, :>, decimal}) == {:ok, true}
+      assert eval({decimal, :>=, 19.9}) == {:ok, true}
+      assert eval({decimal, :<=, 19}) == {:ok, false}
+    end
+
+    test "decimals against strings and nil" do
+      decimal = Decimal.new("19.9")
+
+      assert eval({decimal, :==, "19.9"}) == {:ok, false}
+      assert eval({decimal, :>, nil}) == {:ok, false}
+      assert eval({nil, :<, decimal}) == {:ok, false}
+
+      assert eval({decimal, :<, "20"}) ==
+               {:error, "comparison of Decimal with String failed"}
+
+      assert eval({"20", :>, decimal}) ==
+               {:error, "comparison of String with Decimal failed"}
+    end
   end
 end

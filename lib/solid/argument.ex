@@ -161,6 +161,8 @@ defmodule Solid.Argument do
 
   defp stringify!(value) when is_float(value), do: Solid.NumberHelper.float_to_string(value)
 
+  defp stringify!(%Decimal{} = value), do: Solid.NumberHelper.decimal_to_string(value)
+
   defp stringify!(value) when is_map(value) and not is_struct(value) do
     Solid.Inspect.inspect(value)
   end
