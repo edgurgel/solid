@@ -490,12 +490,28 @@ defmodule Solid.StandardFilter do
   []
   iex> Solid.StandardFilter.split(" a  b\\tc\\nd ", " ")
   ~w(a b c d)
+  iex> Solid.StandardFilter.split(",a,,b,,", ",")
+  ["", "a", "", "b"]
+  iex> Solid.StandardFilter.split("abc", "")
+  ~w(a b c)
   """
   @spec split(term, term) :: list(String.t())
   def split(input, pattern) do
+    input = to_str(input)
+
     case to_str(pattern) do
-      " " -> String.split(to_str(input), @ascii_whitespace, trim: true)
-      pattern -> String.split(to_str(input), pattern, trim: true)
+      " " ->
+        String.split(input, @ascii_whitespace, trim: true)
+
+      "" ->
+        String.codepoints(input)
+
+      pattern ->
+        input
+        |> String.split(pattern)
+        |> Enum.reverse()
+        |> Enum.drop_while(&(&1 == ""))
+        |> Enum.reverse()
     end
   end
 

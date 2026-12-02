@@ -326,6 +326,12 @@ c" | split: " " | join: '#'}}
 c" | split: space | join: '#'}}
 {{ fruits | split: ", " | reverse | join: ", " }}
 {{ fruits | split: "," |  size }}
+{{ "a,,b" | split: "," | join: "-" }}|{{ "a,,b" | split: "," | size }}
+{{ ",a" | split: "," | join: "-" }}|{{ ",,a,," | split: "," | join: "-" }}|{{ ",,a,," | split: "," | size }}
+{{ "a,b,," | split: "," | size }}|{{ "," | split: "," | size }}|{{ ",," | split: "," | size }}|{{ " , " | split: "," | join: "-" }}
+{{ "a::b::::c::" | split: "::" | join: "-" }}|{{ "a1b11c" | split: 1 | join: "-" }}|{{ "a  b" | split: "  " | join: "-" }}
+{{ "héllo" | split: "" | join: "-" }}|{{ "abc" | split: nil | join: "-" }}|{{ 12 | split: "" | join: "-" }}|{{ nil | split: "," | size }}
+{% assign parts = ",a,,b," | split: "," %}{% for p in parts %}<{{ p }}>{% endfor %}
 {{ "Ground control to Major Tom." | size }}
 {{ fruits | split: ", " | sort | join: ", " }}
 {{ fruits | split: ", " | sort_natural | join: ", " }}
