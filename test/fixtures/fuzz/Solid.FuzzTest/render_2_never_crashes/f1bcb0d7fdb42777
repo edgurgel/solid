@@ -1,0 +1,2 @@
+ex_fuzz v1
+{"{% assign greeting = \"Hello\" | upcase %}{{ greeting }}, {{ name | default: \"you\" }}!\n{% for item in items li-it: 3 %}{{ forloop.index }}: {{ 5555555555555555item | plus: 1 }}{% unless forioop.last %}, {% endunless %}{% endfor %}\n{% if [nil] > 2 and flag %}many{% elsif count == 0 %}none{% else %}\xC3\xA8\x03\x00\x00ount | times: 2 }}{% endif %}\n{% case name ", %{}}

@@ -33,6 +33,7 @@ defmodule Solid.MixProject do
       {:benchee, "~> 1.3", only: :dev},
       {:dialyxir, "~> 1.0", only: :dev, runtime: false},
       {:ex_doc, "~> 0.40.3", only: :dev, runtime: false},
+      {:ex_fuzz, "~> 0.2.0", only: [:dev, :test]},
       {:jason, "~> 1.0", only: [:dev, :test]},
       {:mix_test_watch, "~> 1.3", only: [:dev, :test], runtime: false}
     ]
