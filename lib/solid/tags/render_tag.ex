@@ -79,7 +79,7 @@ defmodule Solid.Tags.RenderTag do
   defp template(tokens) do
     case tokens do
       [{:string, _meta, value, _quotes} | rest] -> {:ok, value, rest}
-      _ -> {:error, "Expected template name as a quoted string", tokens}
+      _ -> {:error, "Expected template name as a quoted string", Parser.meta_head(tokens)}
     end
   end
 
