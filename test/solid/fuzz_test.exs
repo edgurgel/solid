@@ -2,15 +2,23 @@ defmodule Solid.FuzzTest do
   use ExUnit.Case, async: true
   use ExFuzz
 
-  @template """
-  {% assign greeting = "Hello" | upcase %}{{ greeting }}, {{ name | default: "you" }}!
-  {% for item in items limit: 3 %}{{ forloop.index }}: {{ item | plus: 1 }}{% unless forloop.last %}, {% endunless %}{% endfor %}
-  {% if count > 2 and flag %}many{% elsif count == 0 %}none{% else %}{{ count | times: 2 }}{% endif %}
-  {% case name %}{% when "x" %}x{% else %}{{ name | split: "" | reverse | join }}{% endcase %}
-  {% raw %}{{ not rendered }}{% endraw %}{% comment %}hidden{% endcomment %}
-  """
+  @templates [
+    "{% assign greeting = \"Hello\" | upcase %}{{ greeting }}, {{ name | default: \"you\" }}!",
+    "{% for item in items limit: 3 %}{{ forloop.index }}: {{ item | plus: 1 }}{% unless forloop.last %}, {% endunless %}{% endfor %}",
+    "{% if count > 2 and flag %}many{% elsif count == 0 %}none{% else %}{{ count | times: 2 }}{% endif %}",
+    "{% case name %}{% when \"x\" %}x{% else %}{{ name | split: \"\" | reverse | join }}{% endcase %}",
+    "{% raw %}{{ not rendered }}{% endraw %}{% comment %}hidden{% endcomment %}"
+  ]
 
-  fuzz "parse/1 never crashes", template <- string(), seeds: [@template] do
+  @values [
+    %{"name" => "fuzz"},
+    %{"items" => [1, 2, 3]},
+    %{"count" => 3, "flag" => true},
+    %{"name" => "x"},
+    %{}
+  ]
+
+  fuzz "parse/1 never crashes", template <- string(), seeds: @templates do
     Solid.parse(template)
   end
 
@@ -24,9 +32,7 @@ defmodule Solid.FuzzTest do
              max_length: 4
            )
          }),
-       seeds: [
-         {@template, %{"name" => "fuzz", "items" => [1, 2, 3], "count" => 3, "flag" => true}}
-       ] do
+       seeds: Enum.zip(@templates, @values) do
     with {:ok, parsed} <- Solid.parse(template) do
       Solid.render(parsed, values)
     end
