@@ -7,6 +7,8 @@
   `for`'s `limit` and `offset` render `invalid integer`, and a range bound counts as 0. A list
   of numbers is no longer read as text either, so `limit: [50]` is an error instead of taking 2
   items (#235)
+* A `render` tag without a quoted template name, such as `{% render x %}` or `{% render %}`,
+  returns a parse error instead of raising (#233)
 
 # 1.5.1 (2026-12-06)
 

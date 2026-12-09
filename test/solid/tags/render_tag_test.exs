@@ -222,6 +222,26 @@ defmodule Solid.Tags.RenderTagTest do
       assert parse(template) ==
                {:error, "Expected arguments, 'with' or 'for'", %{column: 19, line: 1}}
     end
+
+    test "unquoted template name" do
+      template = ~s<{% render x %}>
+
+      assert parse(template) ==
+               {:error, "Expected template name as a quoted string", %{column: 11, line: 1}}
+    end
+
+    test "missing template name" do
+      template = ~s<{% render %}>
+
+      assert parse(template) ==
+               {:error, "Expected template name as a quoted string", %{column: 11, line: 1}}
+    end
+
+    test "unquoted template name through Solid.parse/1" do
+      assert {:error,
+              %Solid.TemplateError{errors: [%Solid.ParserError{meta: %{line: 1, column: 11}}]}} =
+               Solid.parse("{% render x %}")
+    end
   end
 
   describe "Renderable impl" do
