@@ -17,6 +17,15 @@ defmodule Solid.Tags.InlineCommentTag do
 
   defp ignore_body(%ParserContext{mode: :liquid_tag} = context) do
     case context.rest do
+      "" ->
+        {:ok, context}
+
+      <<"%}", _::binary>> ->
+        {:ok, context}
+
+      <<"-%}", _::binary>> ->
+        {:ok, context}
+
       <<"\n", rest::binary>> ->
         {:ok, %{context | rest: rest, line: context.line + 1, column: 1}}
 
@@ -27,6 +36,9 @@ defmodule Solid.Tags.InlineCommentTag do
 
   defp ignore_body(%ParserContext{mode: :normal} = context) do
     case context.rest do
+      "" ->
+        not_terminated(context)
+
       <<"%}", rest::binary>> ->
         {:ok, %{context | rest: rest, column: context.column + 2}}
 
@@ -52,6 +64,9 @@ defmodule Solid.Tags.InlineCommentTag do
 
             {:ok, context}
 
+          "" ->
+            not_terminated(context)
+
           _ ->
             {:error, "Syntax error in tag '#' - Each line of comments must be prefixed by '#'",
              %{line: context.line, column: context.column}}
@@ -60,6 +75,11 @@ defmodule Solid.Tags.InlineCommentTag do
       <<_c, rest::binary>> ->
         ignore_body(%{context | rest: rest, column: context.column + 1})
     end
+  end
+
+  defp not_terminated(context) do
+    {:error, "Tag or Object not properly terminated", "",
+     %{line: context.line, column: context.column}}
   end
 
   defp ignore_whitespace_and_new_line(context) do

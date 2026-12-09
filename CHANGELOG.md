@@ -9,6 +9,13 @@
   items (#235)
 * A `render` tag without a quoted template name, such as `{% render x %}` or `{% render %}`,
   returns a parse error instead of raising (#233)
+* An inline comment that reaches the end of the template without `%}`, such as `{%#`, returns
+  a parse error instead of raising. Inside a `liquid` tag, a comment on the last line, such as
+  `{% liquid # comment %}`, ends at the `%}` that closes the tag instead of raising (#231)
+* An unfinished tag inside a `liquid` tag, such as `{% liquid for`, returns a parse error instead
+  of raising (#232)
+* A `liquid` tag that is never closed, such as `{% liquid echo 1` followed by a newline, returns
+  a parse error instead of parsing
 
 # 1.5.1 (2026-12-06)
 

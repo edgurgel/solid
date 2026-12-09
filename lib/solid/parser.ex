@@ -35,7 +35,7 @@ defmodule Solid.Parser do
     )
   end
 
-  defp parse(%ParserContext{rest: ""}, acc, errors) do
+  defp parse(%ParserContext{rest: "", mode: :normal}, acc, errors) do
     case {acc, errors} do
       {acc, []} -> {:ok, Enum.reverse(acc)}
       {_, errors} -> {:error, Enum.reverse(errors)}
@@ -159,7 +159,7 @@ defmodule Solid.Parser do
     case context.rest do
       "" ->
         {:error, "Liquid tag not terminated", %{line: context.line, column: context.column},
-         context}
+         %{context | mode: :normal}}
 
       _ ->
         case Lexer.tokenize_tag_start(context) do
@@ -175,6 +175,15 @@ defmodule Solid.Parser do
 
               {:error, reason, loc} ->
                 {:error, reason, loc, context}
+
+              # The input ended inside the tag, so the liquid tag can't end either
+              {:error, "Tag or Object not properly terminated" = reason, rest, loc} ->
+                {:error, reason, loc,
+                 %{context | rest: rest, line: loc[:line], column: loc[:column], mode: :normal}}
+
+              {:error, reason, rest, loc} ->
+                {:error, reason, loc,
+                 %{context | rest: rest, line: loc[:line], column: loc[:column]}}
             end
 
           {:end_liquid_tag, context} ->

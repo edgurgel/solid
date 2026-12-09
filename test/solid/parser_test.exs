@@ -399,7 +399,7 @@ defmodule Solid.ParserTest do
                :error,
                "Liquid tag not terminated",
                %{column: 1, line: 1},
-               %Solid.ParserContext{rest: "", line: 1, column: 1, mode: :liquid_tag}
+               %Solid.ParserContext{rest: "", line: 1, column: 1, mode: :normal}
              }
     end
 
@@ -1699,6 +1699,37 @@ defmodule Solid.ParserTest do
     test "unterminated nested liquid tag" do
       assert parse("{% liquid liquid") ==
                {:error, [{"Liquid tag not terminated", %{line: 1, column: 17}}]}
+    end
+
+    test "unterminated liquid tag" do
+      assert parse("{% liquid") ==
+               {:error, [{"Liquid tag not terminated", %{line: 1, column: 10}}]}
+
+      assert parse("{% liquid\necho 1\n") ==
+               {:error, [{"Liquid tag not terminated", %{line: 3, column: 1}}]}
+    end
+
+    test "incomplete tag inside liquid tag" do
+      assert parse("{%liquid for") ==
+               {:error, [{"Tag or Object not properly terminated", %{line: 1, column: 13}}]}
+
+      assert parse("{% liquid if true") ==
+               {:error, [{"Tag or Object not properly terminated", %{line: 1, column: 18}}]}
+    end
+
+    test "incomplete inline comment" do
+      for template <- ["{%#", "{%# a comment", "{%# a comment\n", "{%# a comment\n# another"] do
+        assert parse(template) ==
+                 {:error, [{"Tag or Object not properly terminated", %{line: 1, column: 1}}]}
+      end
+    end
+
+    test "inline comment in an unterminated liquid tag" do
+      assert parse("{% liquid #") ==
+               {:error, [{"Liquid tag not terminated", %{line: 1, column: 12}}]}
+
+      assert parse("{% liquid # a comment") ==
+               {:error, [{"Liquid tag not terminated", %{line: 1, column: 22}}]}
     end
   end
 end
