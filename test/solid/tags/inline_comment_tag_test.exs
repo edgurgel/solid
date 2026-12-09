@@ -89,6 +89,18 @@ defmodule Solid.Tags.InlineCommenTagTest do
     end
   end
 
+  describe "inside a liquid tag" do
+    test "comment on the last line stops before the end of the liquid tag" do
+      assert {:ok, [%InlineCommentTag{}]} = Solid.Parser.parse("{% liquid # a comment %}")
+      assert {:ok, [%InlineCommentTag{}]} = Solid.Parser.parse("{% liquid # a comment -%}")
+    end
+
+    test "comment followed by another line" do
+      assert {:ok, [%InlineCommentTag{}, %Solid.Tags.EchoTag{}]} =
+               Solid.Parser.parse("{% liquid # a comment\necho 1 %}")
+    end
+  end
+
   describe "Renderable impl" do
     test "does nothing" do
       template = ~s<{% # a comment $ %} {{ yo }}>
