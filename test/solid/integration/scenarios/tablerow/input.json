@@ -21,5 +21,8 @@
   "var_string": "hello",
   "var_empty_array": [],
   "var_empty_hash": {},
-  "var_hash": { "a": 1, "b": 2 }
+  "var_hash": { "a": 1, "b": 2 },
+  "var_list_negative": [-1],
+  "var_list_code_point": [50],
+  "var_list_text": ["2"]
 }

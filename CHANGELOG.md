@@ -1,3 +1,13 @@
+# Unreleased
+
+## Bug fixes
+
+* A list, map or tuple as a `for` or `tablerow` `limit`, `offset` or `cols`, or as a range bound,
+  no longer raises while rendering. It is treated like any other value that is not an integer:
+  `for`'s `limit` and `offset` render `invalid integer`, and a range bound counts as 0. A list
+  of numbers is no longer read as text either, so `limit: [50]` is an error instead of taking 2
+  items (#235)
+
 # 1.5.1 (2026-12-06)
 
 ## Bug fixes

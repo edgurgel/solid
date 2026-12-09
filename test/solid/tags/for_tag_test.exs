@@ -365,6 +365,27 @@ defmodule Solid.Tags.ForTagTest do
 
       assert Solid.Helpers.render(template) == "0 1 2 3 |2 3 "
     end
+
+    test "a list as limit or offset renders an error" do
+      template = "{% for i in a limit: n %}{{ i }}{% endfor %}"
+
+      for n <- [[-1], [50], %{"x" => 1}] do
+        assert {:ok, result, [%Solid.ArgumentError{message: "invalid integer"}]} =
+                 template |> Solid.parse!() |> Solid.render(%{"a" => [1, 2, 3], "n" => n})
+
+        assert IO.iodata_to_binary(result) == "Liquid error (line 1): invalid integer"
+      end
+
+      assert {:ok, _, [%Solid.ArgumentError{message: "invalid integer"}]} =
+               "{% for i in a offset: n %}{{ i }}{% endfor %}"
+               |> Solid.parse!()
+               |> Solid.render(%{"a" => [1, 2, 3], "n" => [-1]})
+    end
+
+    test "a list as a range bound counts as 0" do
+      assert Solid.Helpers.render("{% for i in (n..2) %}{{ i }}{% endfor %}", %{"n" => [-1]}) ==
+               "012"
+    end
   end
 
   describe "blank bodies" do

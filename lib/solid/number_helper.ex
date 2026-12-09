@@ -4,9 +4,15 @@ defmodule Solid.NumberHelper do
   @spec to_integer(term) :: {:ok, integer} | {:error, binary}
   def to_integer(input) when is_integer(input), do: {:ok, input}
 
+  # A list is not read as text: `to_string/1` would take it as a charlist
+  # (`[50]` is `"2"`) or raise on a non-code point like `[-1]`.
+  def to_integer(input) when is_list(input), do: {:error, "invalid integer"}
+
   def to_integer(input) do
-    case Integer.parse(to_string(input)) do
-      {integer, _} -> {:ok, integer}
+    with impl when impl != nil <- String.Chars.impl_for(input),
+         {integer, _} <- Integer.parse(impl.to_string(input)) do
+      {:ok, integer}
+    else
       _ -> {:error, "invalid integer"}
     end
   end
