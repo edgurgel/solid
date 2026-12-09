@@ -65,6 +65,29 @@ defmodule Solid.Variable do
     end
   end
 
+  @doc """
+  Parse the name a tag binds a value to, such as the loop variable of `for`
+  and `tablerow`: a single identifier, with no access. Any identifier is a
+  name here, so `{% for true in list %}` binds `true`
+  """
+  @spec parse_name(Solid.Lexer.tokens()) ::
+          {:ok, t, Solid.Lexer.tokens()} | {:error, binary, Solid.Lexer.loc()}
+  def parse_name(tokens) do
+    case tokens do
+      [{:identifier, meta, identifier} | rest] ->
+        {:ok,
+         %__MODULE__{
+           loc: Loc.new(meta),
+           identifier: identifier,
+           accesses: [],
+           original_name: identifier
+         }, rest}
+
+      _ ->
+        {:error, "Variable name expected", Solid.Parser.meta_head(tokens)}
+    end
+  end
+
   # Should return a literal ONLY if there is no access after. Must check if nil, true and false need this also
   defp literal(identifier) do
     case identifier do
@@ -74,6 +97,23 @@ defmodule Solid.Variable do
       "empty" -> %Literal.Empty{}
       "blank" -> %Literal.Blank{}
     end
+  end
+
+  # A literal in brackets is the key itself: `[true]` reads the key `true`, and
+  # `[empty]` and `[blank]` read the key `""`
+  defp bracket_access(%Literal{value: value}, meta) do
+    {key, name} =
+      case value do
+        %Literal.Empty{} -> {"", "empty"}
+        %Literal.Blank{} -> {"", "blank"}
+        value -> {value, inspect(value)}
+      end
+
+    {%AccessLiteral{loc: Loc.new(meta), access_type: :brackets, value: key}, name}
+  end
+
+  defp bracket_access(%__MODULE__{} = variable, meta) do
+    {%AccessVariable{loc: Loc.new(meta), variable: variable}, variable.original_name}
   end
 
   defp access(tokens, accesses \\ [], original_name \\ []) do
@@ -89,8 +129,8 @@ defmodule Solid.Variable do
 
       [{:open_square, _}, {:identifier, meta, _identifier} | _] ->
         with {:ok, variable, [{:close_square, _} | rest]} <- parse(tl(tokens)) do
-          access = %AccessVariable{loc: Loc.new(meta), variable: variable}
-          access(rest, [access | accesses], ["[#{variable.original_name}]" | original_name])
+          {access, name} = bracket_access(variable, meta)
+          access(rest, [access | accesses], ["[#{name}]" | original_name])
         else
           {:ok, _, rest} ->
             {:error, "Argument access mal terminated", Solid.Parser.meta_head(rest)}

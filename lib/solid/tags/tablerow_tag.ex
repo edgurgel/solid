@@ -60,7 +60,7 @@ defmodule Solid.Tags.TablerowTag do
   @impl true
   def parse("tablerow", loc, context) do
     with {:ok, tokens, context} <- Solid.Lexer.tokenize_tag_end(context),
-         {:ok, variable, tokens} <- Variable.parse(tokens),
+         {:ok, variable, tokens} <- Variable.parse_name(tokens),
          {:ok, tokens} <- consume_in(tokens),
          {:ok, enumerable, tokens} <- Argument.parse(tokens),
          {:ok, parameters, tokens} <- parse_parameters(tokens),

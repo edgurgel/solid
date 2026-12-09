@@ -213,6 +213,21 @@ defmodule Solid.Tags.TablerowTagTest do
                ~s(<tr class="row1">\n<td class="col1">1</td></tr>\n)
     end
 
+    test "a literal is a valid loop variable name" do
+      template = "{% tablerow true in s %}{{ true }}{% endtablerow %}"
+
+      assert Solid.Helpers.render(template, %{"s" => [1, 2]}) ==
+               ~s(<tr class="row1">\n<td class="col1">true</td><td class="col2">true</td></tr>\n)
+    end
+
+    test "loop variable must be a name" do
+      assert parse("{% tablerow a.b in s %}{% endtablerow %}") ==
+               {:error, "Expected 'in'", %{line: 1, column: 14}}
+
+      assert parse("{% tablerow [a] in s %}{% endtablerow %}") ==
+               {:error, "Variable name expected", %{line: 1, column: 13}}
+    end
+
     test "negative limit renders an empty row" do
       template = "{% tablerow i in (1..5) offset: 1 limit: -1 %}{{ i }}{% endtablerow %}"
 

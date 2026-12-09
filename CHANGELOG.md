@@ -16,6 +16,13 @@
   of raising (#232)
 * A `liquid` tag that is never closed, such as `{% liquid echo 1` followed by a newline, returns
   a parse error instead of parsing
+* `true`, `false`, `nil`, `empty` or `blank` as the loop variable of `for` or `tablerow`, such as
+  `{% for true in list %}`, no longer raises while rendering: the loop binds that name. The loop
+  variable must be a plain name, so `{% for a.b in list %}` and `{% for [a] in list %}` return a
+  parse error instead of parsing (#234)
+* `true`, `false` or `nil` in brackets, such as `{% if [nil] %}` or `{{ hash[true] }}`, returns
+  the value at that key instead of raising while parsing. `empty` and `blank` in brackets read the
+  key `""` (#234)
 
 # 1.5.1 (2026-12-06)
 

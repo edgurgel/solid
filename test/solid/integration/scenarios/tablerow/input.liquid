@@ -151,3 +151,5 @@ Offset and limit
 [{% tablerow i in (1..5) limit: var_list_code_point %}{{ i }}{% endtablerow %}]
 [{% tablerow i in (1..5) limit: var_list_text %}{{ i }}{% endtablerow %}]
 [{% tablerow i in (1..5) limit: var_hash %}{{ i }}{% endtablerow %}]
+[{% tablerow true in (1..3) cols: 2 %}{{ true }}:{{ tablerowloop.index }}{% endtablerow %}]
+[{% tablerow nil in (1..2) %}{{ nil }}:{{ tablerowloop.index }}{% endtablerow %}]

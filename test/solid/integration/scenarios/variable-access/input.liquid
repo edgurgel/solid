@@ -119,3 +119,9 @@
 
 ## root_size_first_increment
 {% increment size %}{% increment size %}{% decrement first %}{{ size }}|{{ first }}
+
+## bracket_literals
+{{ [nil] }}|{{ [true] }}|{{ [false] }}|{{ [empty] }}|{{ [blank] }}|{{ literal_keys[true] }}|{{ literal_keys[false] }}|{{ literal_keys[nil] }}|{{ literal_keys[empty] }}|{{ literal_keys[blank] }}|{{ literal_keys[true].x }}|{{ arr[true] }}|{{ arr[nil] }}
+
+## bracket_literals_in_tags
+{% if [nil] %}x{% else %}y{% endif %}|{% if literal_keys[empty] %}x{% else %}y{% endif %}|{% assign k = literal_keys[blank] %}{{ k }}|{% for i in [nil] %}{{ i }}{% else %}none{% endfor %}|{{ literal_keys[empty] | upcase }}

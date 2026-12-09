@@ -100,6 +100,20 @@ defmodule Solid.ObjectTest do
       assert {"a string", ^context} = Renderable.render(object, context, [])
     end
 
+    test "literal in brackets reads the literal as the key" do
+      vars = %{
+        "a" => %{"" => "E", "true" => "T", "nil" => "N"},
+        "true" => "T",
+        "nil" => "N"
+      }
+
+      template =
+        "{{ [nil] }}|{{ [true] }}|{{ a[true] }}|{{ a[nil] }}|{{ a[false].x }}|{{ a[empty] }}|{{ a[blank] }}"
+
+      assert Solid.Helpers.render(template, vars) == "|||||E|E"
+      assert Solid.Helpers.render("{% if [nil] %}x{% else %}y{% endif %}", vars) == "y"
+    end
+
     test "list of maps rendering does not crash" do
       template = "products }}"
       assert {:ok, object, _tokens} = parse(template)
