@@ -34,7 +34,7 @@ defmodule Solid.Tags.ForTag do
   @impl true
   def parse("for", loc, context) do
     with {:ok, tokens, context} <- Solid.Lexer.tokenize_tag_end(context),
-         {:ok, variable, tokens} <- Variable.parse(tokens),
+         {:ok, variable, tokens} <- Variable.parse_name(tokens),
          {:ok, tokens} <- consume_in(tokens),
          {:ok, enumerable, tokens} <- Argument.parse(tokens),
          {:ok, reversed, tokens} <- parse_reversed(tokens),

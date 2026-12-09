@@ -196,6 +196,32 @@ defmodule Solid.VariableTest do
              }
     end
 
+    test "literal in brackets is the key itself" do
+      for {name, key} <- [{"nil", nil}, {"true", true}, {"false", false}] do
+        assert {:ok,
+                %Variable{
+                  identifier: nil,
+                  accesses: [%Solid.AccessLiteral{access_type: :brackets, value: ^key}],
+                  original_name: original_name
+                }, [end: _]} = parse("[#{name}]")
+
+        assert original_name == "[#{name}]"
+      end
+    end
+
+    test "empty and blank in brackets are the key empty string" do
+      for name <- ["empty", "blank"] do
+        assert {:ok,
+                %Variable{
+                  identifier: "var",
+                  accesses: [%Solid.AccessLiteral{access_type: :brackets, value: ""}],
+                  original_name: original_name
+                }, [end: _]} = parse("var[#{name}]")
+
+        assert original_name == "var[#{name}]"
+      end
+    end
+
     test "empty tokens" do
       assert parse("") == {:error, "Variable expected", %{line: 1, column: 3}}
     end
@@ -210,6 +236,39 @@ defmodule Solid.VariableTest do
       template = "var1[var2.var3.]"
 
       assert parse(template) == {:error, "Argument access mal terminated", %{column: 17, line: 1}}
+    end
+  end
+
+  describe "parse_name/1" do
+    defp parse_name(template) do
+      context = %Solid.ParserContext{rest: "{{#{template}}}", line: 1, column: 1, mode: :normal}
+      {:ok, tokens, _context} = Solid.Lexer.tokenize_object(context)
+
+      Variable.parse_name(tokens)
+    end
+
+    test "any identifier is a name" do
+      for name <- ~w(var nil true false empty blank) do
+        assert parse_name(name) == {
+                 :ok,
+                 %Variable{
+                   loc: %Loc{line: 1, column: 3},
+                   identifier: name,
+                   accesses: [],
+                   original_name: name
+                 },
+                 [end: %{line: 1, column: 3 + String.length(name)}]
+               }
+      end
+    end
+
+    test "accesses are left for the caller" do
+      assert {:ok, %Variable{identifier: "var", accesses: []}, [{:dot, _} | _]} =
+               parse_name("var.key")
+    end
+
+    test "brackets are not a name" do
+      assert parse_name("[var]") == {:error, "Variable name expected", %{line: 1, column: 3}}
     end
   end
 end

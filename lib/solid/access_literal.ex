@@ -5,7 +5,7 @@ defmodule Solid.AccessLiteral do
   @type t :: %__MODULE__{
           loc: Solid.Parser.Loc.t(),
           access_type: :brackets | :dot,
-          value: integer | binary
+          value: integer | binary | boolean | nil
         }
 
   defimpl String.Chars do

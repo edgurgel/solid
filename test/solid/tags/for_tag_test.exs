@@ -264,6 +264,14 @@ defmodule Solid.Tags.ForTagTest do
                }
              } = parse(template)
     end
+
+    test "loop variable must be a name" do
+      assert parse("{% for a.b in s %}{% endfor %}") ==
+               {:error, "Expected 'in'", %{line: 1, column: 9}}
+
+      assert parse("{% for [a] in s %}{% endfor %}") ==
+               {:error, "Variable name expected", %{line: 1, column: 8}}
+    end
   end
 
   describe "Renderable impl" do
@@ -380,6 +388,16 @@ defmodule Solid.Tags.ForTagTest do
                "{% for i in a offset: n %}{{ i }}{% endfor %}"
                |> Solid.parse!()
                |> Solid.render(%{"a" => [1, 2, 3], "n" => [-1]})
+    end
+
+    test "a literal is a valid loop variable name" do
+      template = "{% for true in s %}{{ true }}-{{ forloop.index }} {% endfor %}"
+
+      assert Solid.Helpers.render(template, %{"s" => [1, 2]}) == "true-1 true-2 "
+
+      template = "{% for nil in s %}{{ nil }}-{% endfor %}"
+
+      assert Solid.Helpers.render(template, %{"s" => [1, 2]}) == "--"
     end
 
     test "a list as a range bound counts as 0" do

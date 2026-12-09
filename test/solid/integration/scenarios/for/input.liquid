@@ -225,3 +225,8 @@ Negative offset and limit
 [{% for i in array offset: var_list_negative %}{{ i }} {% endfor %}]
 [{% for i in array offset: var_list_code_point %}{{ i }} {% endfor %}]
 [{% for i in array offset: var_hash %}{{ i }} {% endfor %}]
+[{% for true in array limit: 2 %}{{ true }}:{{ forloop.index }}:{{ forloop.name }} {% endfor %}{% for true in array offset: continue %}{{ forloop.index }} {% endfor %}]
+[{% for nil in array limit: 2 %}{{ nil }}:{{ forloop.index }} {% endfor %}]
+[{% for false in array limit: 2 %}{% if false %}truthy{% else %}falsy{% endif %} {% endfor %}]
+[{% for empty in array limit: 2 %}{% if empty == 1 %}one{% endif %}{% if var_empty_string == empty %}e{% endif %} {% endfor %}]
+[{% for blank in array limit: 2 %}{% if blank == 1 %}one{% endif %}{% if var_empty_string == blank %}b{% endif %} {% endfor %}]
