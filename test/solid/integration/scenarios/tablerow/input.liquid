@@ -147,3 +147,7 @@ Offset and limit
 [{% tablerow i in (1..5) offset: 1 limit: -1 %}{{ i }}{% endtablerow %}]
 [{% tablerow i in (1..5) offset: 1 limit: 3 cols: 2 %}{{ i }}{% endtablerow %}]
 [{% tablerow product in products offset: 1 %}{{ tablerowloop.length }}{{ tablerowloop.col_last }}{% endtablerow %}]
+[{% tablerow i in (1..5) limit: var_list_negative %}{{ i }}{% endtablerow %}]
+[{% tablerow i in (1..5) limit: var_list_code_point %}{{ i }}{% endtablerow %}]
+[{% tablerow i in (1..5) limit: var_list_text %}{{ i }}{% endtablerow %}]
+[{% tablerow i in (1..5) limit: var_hash %}{{ i }}{% endtablerow %}]
