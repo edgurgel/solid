@@ -278,7 +278,8 @@ defmodule Solid.StandardFilter do
 
   @spec default(any, any, map) :: any
   def default(input, value \\ "", opts \\ %{}) do
-    allow_false = opts["allow_false"] || false
+    # A positional third argument is not named options and is ignored
+    allow_false = (is_map(opts) and opts["allow_false"]) || false
 
     case {input, value, allow_false} do
       {false, _, true} -> false

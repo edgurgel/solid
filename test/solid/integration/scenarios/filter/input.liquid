@@ -515,6 +515,7 @@ default
 {{ false | default }}
 {% # {{ false | default: allow_false: true }} %}
 {{ empty | default: bar }}
+{{ var_nil | default: "a", "b" }}|{{ false | default: "a", "b" }}|{{ "" | default: "a", 1 }}|{{ "z" | default: "a", nil }}
 
 at_least
 
