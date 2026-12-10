@@ -1,0 +1,74 @@
+## overflow.times
+{{ huge | times: 2 }}
+
+## overflow.times_negative
+{{ huge | times: -2 }}
+
+## overflow.plus
+{{ huge | plus: huge }}
+
+## overflow.minus
+{{ huge | times: -1 | minus: huge }}
+
+## overflow.divided_by
+{{ huge | divided_by: 0.1 }}
+
+## overflow.float_literal
+{{ 2.0 | times: huge }}
+
+## overflow.float_string
+{{ "1.5" | times: huge }}
+
+## overflow.sum
+{{ huges | sum }}
+
+## max.plus
+{{ max | plus: 0 }}
+
+## max.times
+{{ max | times: 1.0 }}
+
+## subnormal.plus
+{{ tiny | plus: 0 }}
+
+## subnormal.minus
+{{ tiny | minus: 0 }}
+
+## subnormal.times
+{{ tiny | times: 2 }}
+
+## subnormal.divided_by
+{{ small | divided_by: 2 }}
+
+## subnormal.negative
+{{ tiny | times: -1 }}
+
+## subnormal.abs
+{{ tiny | times: -1 | abs }}
+
+## subnormal.at_least
+{{ tiny | at_least: 0 }}
+
+## subnormal.at_most
+{{ tiny | at_most: 1 }}
+
+## subnormal.round
+{{ tiny | round: 400 }}
+
+## subnormal.modulo
+{{ tiny | modulo: 3 }}
+
+## subnormal.sum
+{{ tinies | sum }}
+
+## subnormal.float_string
+{{ "0.00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001" | plus: 0 }}
+
+## underflow.times
+{{ small | times: small }}
+
+## underflow.divided_by
+{{ smallest | divided_by: 4 }}
+
+## underflow.negative
+{{ small | times: small | times: -1 }}
