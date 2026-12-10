@@ -26,6 +26,8 @@
 * `default` with a second positional argument, such as `{{ x | default: "a", "b" }}`, ignores
   that argument instead of raising while rendering. Only the named `allow_false` option is
   read (#242)
+* A `comment` inside a `liquid` tag that reaches the end of the template, such as
+  `{% liquid comment` followed by a newline, returns a parse error instead of raising (#241)
 
 # 1.5.1 (2026-12-06)
 

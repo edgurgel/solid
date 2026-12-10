@@ -75,6 +75,10 @@ defmodule Solid.Tags.CommentTag do
       {:end_liquid_tag, context} ->
         not_terminated(context)
 
+      # Inside a liquid tag the only error is that the template ended
+      {:error, _reason, _rest, _loc} when context.mode == :liquid_tag ->
+        not_terminated(context)
+
       {:error, _reason, _rest, _loc} ->
         skip_tag(Parser.skip(context, 2))
     end
