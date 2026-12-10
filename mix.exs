@@ -15,8 +15,14 @@ defmodule Solid.MixProject do
       name: "solid",
       package: package(),
       docs: docs(),
-      deps: deps()
+      deps: deps(),
+      aliases: aliases()
     ]
+  end
+
+  # Aliases only apply in this project, so they are not shipped to users
+  defp aliases do
+    ["golden.update": ["run --no-start test/golden_liquid/update.exs"]]
   end
 
   def application do
