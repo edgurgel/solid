@@ -32,6 +32,9 @@
   renders `Infinity` or `-Infinity`, such as `{{ x | times: 2 }}` with `x` = `1.0e308`. Too small
   a result keeps its value, such as `3.85e-322`, or renders `0.0`. A negative zero result renders
   `-0.0` instead of `0.0`, such as `{{ -0.5 | times: 0 }}` (#243)
+* Looking up a key on `true` or `false` past the first key or by index, such as `{{ x.a.b }}` or
+  `{{ x[0] }}`, renders nothing instead of raising. So does looking up a string with a key that is
+  not a string or an integer, such as `{{ str[x] }}` with `x` = `true`, a float or a list (#247)
 
 # 1.5.1 (2026-12-06)
 
