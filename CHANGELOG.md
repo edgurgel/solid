@@ -28,6 +28,10 @@
   read (#242)
 * A `comment` inside a `liquid` tag that reaches the end of the template, such as
   `{% liquid comment` followed by a newline, returns a parse error instead of raising (#241)
+* Math filters no longer raise when a float result is beyond the float range. Too large a result
+  renders `Infinity` or `-Infinity`, such as `{{ x | times: 2 }}` with `x` = `1.0e308`. Too small
+  a result keeps its value, such as `3.85e-322`, or renders `0.0`. A negative zero result renders
+  `-0.0` instead of `0.0`, such as `{{ -0.5 | times: 0 }}` (#243)
 
 # 1.5.1 (2026-12-06)
 

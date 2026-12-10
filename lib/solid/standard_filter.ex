@@ -898,8 +898,7 @@ defmodule Solid.StandardFilter do
     else
       Decimal.from_float(input)
       |> Decimal.round(precision)
-      |> Decimal.normalize()
-      |> Decimal.to_float()
+      |> decimal_to_float()
       |> Kernel.+(0.0)
     end
   end
@@ -908,7 +907,7 @@ defmodule Solid.StandardFilter do
     precision = to_integer(precision)
     result = Decimal.round(input, precision)
 
-    if precision <= 0, do: Decimal.to_integer(result), else: Decimal.to_float(result)
+    if precision <= 0, do: Decimal.to_integer(result), else: decimal_to_float(result)
   end
 
   def round(_, _), do: 0
@@ -1650,6 +1649,9 @@ defmodule Solid.StandardFilter do
   defp to_integer(_), do: 0
 
   @zero Decimal.new(0)
+  # Decimal exponents beyond which a value is certainly ±0.0 or ±Infinity as a float
+  @min_float_exponent -325
+  @max_float_exponent 308
 
   defp to_decimal(input) when is_binary(input) do
     # It must accept "1ABC" being integer 1
@@ -1676,20 +1678,29 @@ defmodule Solid.StandardFilter do
   defp to_decimal(%Decimal{} = input), do: input
   defp to_decimal(_input), do: @zero
 
-  defp decimal_to_float(value) do
-    cond do
-      # Infinity and NaN have no float representation on the BEAM
-      Decimal.inf?(value) or Decimal.nan?(value) ->
-        value
+  # Infinity and NaN have no float representation on the BEAM
+  defp decimal_to_float(%Decimal{coef: coef} = value) when not is_integer(coef), do: value
 
-      Decimal.integer?(value) ->
-        Decimal.to_integer(value) + 0.0
+  # Rounds to the nearest float as IEEE 754 does: results too large for a float
+  # overflow to ±Infinity and results too small become subnormal or ±0.0
+  defp decimal_to_float(%Decimal{sign: sign, coef: coef, exp: exp}) do
+    sign_str = if sign == -1, do: "-", else: ""
+    <<first::binary-size(1), rest::binary>> = Integer.to_string(coef)
+    exponent = exp + byte_size(rest)
+
+    cond do
+      coef == 0 or exponent < @min_float_exponent ->
+        :erlang.binary_to_float(sign_str <> "0.0")
+
+      exponent > @max_float_exponent ->
+        %Decimal{sign: sign, coef: :inf}
 
       true ->
-        value
-        |> Decimal.normalize()
-        |> Decimal.to_float()
+        :erlang.binary_to_float("#{sign_str}#{first}.#{rest}0e#{exponent}")
     end
+  rescue
+    # Rounds beyond the largest float
+    ArgumentError -> %Decimal{sign: sign, coef: :inf}
   end
 
   defp try_decimal_to_integer(value) do
