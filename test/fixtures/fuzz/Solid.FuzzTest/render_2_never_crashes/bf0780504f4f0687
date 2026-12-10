@@ -1,0 +1,2 @@
+ex_fuzz v1
+{"{% if count > 2 and flag %}many{% elsif count == 0 %}none{% else %}{{ count | times: 2 }}{% endif %}", %{"count" => -1.7631163704343134e308, "flag" => nil}}

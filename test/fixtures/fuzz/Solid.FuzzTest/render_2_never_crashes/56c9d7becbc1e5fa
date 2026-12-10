@@ -1,0 +1,2 @@
+ex_fuzz v1
+{"{% for item in items limit: 3 %}{{ forloop.index }}: {{ item | plus: I }}{% unless folrloop.last %}, {% endunless %}{% endfor %}", %{"items" => [0.0, 3825205250, 3.85e-322]}}
