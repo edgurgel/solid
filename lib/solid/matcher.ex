@@ -64,24 +64,12 @@ defimpl Solid.Matcher, for: BitString do
   def match(data, ["first" | keys]), do: @protocol.match(String.first(data) || "", keys)
   def match(data, ["last" | keys]), do: @protocol.match(String.last(data) || "", keys)
 
-  def match(_data, [i | _]) when is_integer(i) do
-    {:error, :not_found}
-  end
-
-  def match(_data, [i | _]) when is_binary(i) do
-    {:error, :not_found}
-  end
+  def match(_data, _keys), do: {:error, :not_found}
 end
 
 defimpl Solid.Matcher, for: Atom do
-  def match(current, []) when is_nil(current), do: {:ok, nil}
   def match(data, []), do: {:ok, data}
-  def match(nil, _), do: {:error, :not_found}
-
-  @doc """
-  Matches all remaining cases
-  """
-  def match(_current, [key]) when is_binary(key), do: {:error, :not_found}
+  def match(_data, _keys), do: {:error, :not_found}
 end
 
 defimpl Solid.Matcher, for: Tuple do

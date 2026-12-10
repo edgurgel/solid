@@ -125,3 +125,9 @@
 
 ## bracket_literals_in_tags
 {% if [nil] %}x{% else %}y{% endif %}|{% if literal_keys[empty] %}x{% else %}y{% endif %}|{% assign k = literal_keys[blank] %}{{ k }}|{% for i in [nil] %}{{ i }}{% else %}none{% endfor %}|{{ literal_keys[empty] | upcase }}
+
+## scalar_lookup.boolean
+{{ f.a.b }}|{{ t.a.b }}|{{ t[0] }}|{{ t[t] }}|{{ t[float] }}|{{ t[arr] }}|{{ f.size.a }}
+
+## scalar_lookup.string
+{{ str[t] }}|{{ str[f] }}|{{ str[float] }}|{{ str[arr] }}|{{ str[n] }}|{{ str[t].a }}
