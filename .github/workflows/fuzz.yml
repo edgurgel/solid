@@ -2,22 +2,24 @@ name: Fuzz
 
 on:
   schedule:
-    # Weekly.
-    - cron: "0 0 * * 0"
+    # Sunday and Wednesday: the corpus cache is evicted after 7 days unused
+    - cron: "0 0 * * 0,3"
   workflow_dispatch:
     inputs:
       minutes:
         description: Minutes to fuzz each test
         type: number
-        default: 60
+        default: 30
 
 env:
-  MINUTES: ${{ inputs.minutes || 60 }}
+  MINUTES: ${{ inputs.minutes || 30 }}
 
 jobs:
   fuzz:
     name: ${{ matrix.name }}
     runs-on: ubuntu-24.04
+    # Stops a hung run. Raise it to fuzz manually for more than about 80 minutes
+    timeout-minutes: 90
 
     env:
       MIX_ENV: test
