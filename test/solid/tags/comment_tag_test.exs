@@ -163,6 +163,16 @@ defmodule Solid.Tags.CommentTagTest do
 
       assert error.reason == "Comment tag not terminated"
     end
+
+    test "comment that reaches the end of the template is an error" do
+      for template <- [
+            "{% liquid comment\n",
+            "{% liquid comment\n  \n",
+            "{% liquid comment\nfoo\n"
+          ] do
+        assert first_error(template) == "Comment tag not terminated"
+      end
+    end
   end
 
   describe "Renderable impl" do
