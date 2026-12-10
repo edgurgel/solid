@@ -23,6 +23,9 @@
 * `true`, `false` or `nil` in brackets, such as `{% if [nil] %}` or `{{ hash[true] }}`, returns
   the value at that key instead of raising while parsing. `empty` and `blank` in brackets read the
   key `""` (#234)
+* `default` with a second positional argument, such as `{{ x | default: "a", "b" }}`, ignores
+  that argument instead of raising while rendering. Only the named `allow_false` option is
+  read (#242)
 
 # 1.5.1 (2026-12-06)
 
