@@ -68,7 +68,7 @@ defmodule Solid.Parser do
       {% if true % } Text {{ object }} {% endif %}
 
   using `parse_until(context, "endif", "Expected endif")` will parse every liquid entry
-  until an `endif` tag is found, the end of the template is reached or a parsing error occured.
+  until an `endif` tag is found, the end of the template is reached or a parsing error occurred.
 
   If one of the tags is found return what was parsed until such tag was found
   If none of the tags are found, returns the error tuple with the `reason`
