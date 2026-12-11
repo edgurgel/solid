@@ -573,6 +573,30 @@ map
 {{ 'not a list' | map: 'title' | join: ', ' }}
 {{ (0..5) | map: 'title' | join: ', ' }}
 {{ weird_posts | map: 'title' | join: '#' }}
+{{ post | map: 'title' | size }}
+{{ float | map: 'title' }}|{{ float | map: 'title' | size }}
+{{ var_nil | map: 'title' }}|{{ var_nil | map: 'title' | size }}
+{{ var_false | map: 'title' }}|{{ var_false | map: 'title' | size }}
+{{ string | map: 'str' }}|{{ string | map: 'x' }}|{{ array | map: 0 | join: ',' }}
+{{ words | map: 'a' | join: ',' }}
+{{ my_array | map: 0 | join: ',' }}
+{{ items_with_nil | map: 'i' | join: ',' }}
+{{ my_array | map: k: 1 }}
+{{ (1..2) | map: k: 1 }}
+{{ float | map: k: 1 }}
+{{ var_nil | map: k: 1 }}
+{{ hashes | map: k: 1 | size }}
+{{ post | map: k: 1 | size }}
+{{ string | map: k: 1 }}
+{{ array | map: k: 1 }}
+{{ my_array | map: k: 'a' }}
+{{ my_array | map: k: 1.5 }}
+{{ my_array | map: k: var_nil }}
+{{ my_array | map: k: my_array }}
+{{ my_array | map: k: post }}
+{{ my_array | map: var_nil }}
+{{ array | map: var_nil }}
+{{ hashes | map: var_nil | size }}
 
 where
 

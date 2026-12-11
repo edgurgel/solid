@@ -41,6 +41,13 @@
   value instead of `0` and nothing
 * `first` on an empty hash renders nothing instead of `{}`, and `first` on a struct such as a date
   renders nothing instead of raising
+* `map` with a named argument, such as `{{ list | map: k: 1 }}`, no longer raises while rendering.
+  The argument is a hash, so on a list of numbers or strings it renders
+  `cannot select the property '{"k"=>1}'`, and on hashes it maps to nothing
+* `map` reads each item like `where` and `uniq` do. Strings give the property when they contain it
+  or the character at an index, so `{{ "abc" | map: "a" }}` renders `a` instead of nothing.
+  `nil`, a boolean or a float renders nothing instead of `cannot select the property`, and a
+  single hash maps to a one-item array, so `{{ hash | map: "a" | size }}` is `1`
 
 # 1.5.1 (2026-12-06)
 

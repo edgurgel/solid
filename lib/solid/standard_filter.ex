@@ -519,33 +519,27 @@ defmodule Solid.StandardFilter do
   end
 
   @doc """
-  Map through a list of hashes accessing `property`
+  Creates an array with the value of `property` of each item in an array.
+
+  A value that is not an array counts as an array with only that value, and `nil` as an empty
+  array. Items without properties, such as `nil`, booleans and floats, map to `nil`.
 
   iex> Solid.StandardFilter.map([%{"a" => "A"}, %{"a" => 1}], "a")
   ["A", 1]
+  iex> Solid.StandardFilter.map(%{"a" => "A"}, "a")
+  ["A"]
+  iex> Solid.StandardFilter.map([%{"a" => "A"}, nil, 1.5], "a")
+  ["A", nil, nil]
   """
-  def map(input, property) when is_list(input) do
+  def map(input, property) do
     input
-    |> List.flatten()
+    |> to_array()
     |> Enum.map(fn item ->
-      cond do
-        is_map(item) and not is_struct(item) ->
-          item[property]
-
-        is_integer(item) ->
-          raise %Solid.ArgumentError{message: "cannot select the property '#{property}'"}
-
-        true ->
-          nil
+      case fetch_property(item, property) do
+        {:ok, value} -> value
+        :error -> nil
       end
     end)
-  end
-
-  def map(input, property) when is_map(input) and not is_struct(input), do: input[property]
-  def map(input, _property) when is_binary(input), do: ""
-
-  def map(_input, property) do
-    raise %Solid.ArgumentError{message: "cannot select the property '#{property}'"}
   end
 
   @doc """
