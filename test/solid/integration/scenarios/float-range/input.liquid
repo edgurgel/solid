@@ -72,3 +72,9 @@
 
 ## underflow.negative
 {{ small | times: small | times: -1 }}
+
+## overflow.round
+{{ huge | ceil }}|{{ huge | floor }}|{{ huge | round }}|{{ huge | round: 2 }}|{{ huge | round: -2 }}
+
+## round.extreme_places
+{{ 1.5 | round: 7000 }}|{{ "1.25" | round: 50 }}|{{ 1234 | round: -7000 }}|{{ 1234.5 | round: -7000 }}|{{ 12345678901234567890 | round: -30 }}

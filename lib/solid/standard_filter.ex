@@ -194,7 +194,7 @@ defmodule Solid.StandardFilter do
   def ceil(input) do
     input
     |> to_decimal()
-    |> Decimal.round(0, :ceiling)
+    |> round_decimal(0, :ceiling)
     |> Decimal.to_integer()
   end
 
@@ -387,7 +387,7 @@ defmodule Solid.StandardFilter do
   def floor(input) do
     input
     |> to_decimal
-    |> Decimal.round(0, :floor)
+    |> round_decimal(0, :floor)
     |> Decimal.to_integer()
   end
 
@@ -579,14 +579,14 @@ defmodule Solid.StandardFilter do
       raise %Solid.ArgumentError{message: "divided by 0"}
     end
 
-    # The result takes the sign of the divisor
+    # The result takes the sign of the divisor, and a zero result is never -0.0
     apply_operation(dividend, divisor, &Integer.mod/2, fn dividend, divisor ->
       result = Decimal.rem(dividend, divisor)
 
-      if Decimal.equal?(result, 0) or result.sign == divisor.sign do
-        result
-      else
-        Decimal.add(result, divisor)
+      cond do
+        Decimal.equal?(result, 0) -> %{result | sign: 1}
+        result.sign == divisor.sign -> result
+        true -> Decimal.add(result, divisor)
       end
     end)
   end
@@ -865,7 +865,7 @@ defmodule Solid.StandardFilter do
 
     input
     |> to_decimal()
-    |> Decimal.round(precision)
+    |> round_decimal(precision)
     |> then(fn result ->
       if original_float?(input) and precision > 0 do
         decimal_to_float(result)
@@ -881,7 +881,7 @@ defmodule Solid.StandardFilter do
     if precision < 0 do
       input
       |> Decimal.new()
-      |> Decimal.round(precision)
+      |> round_decimal(precision)
       |> Decimal.to_integer()
     else
       input
@@ -893,11 +893,11 @@ defmodule Solid.StandardFilter do
 
     if precision <= 0 do
       Decimal.from_float(input)
-      |> Decimal.round(precision)
+      |> round_decimal(precision)
       |> Decimal.to_integer()
     else
       Decimal.from_float(input)
-      |> Decimal.round(precision)
+      |> round_decimal(precision)
       |> decimal_to_float()
       |> Kernel.+(0.0)
     end
@@ -905,7 +905,7 @@ defmodule Solid.StandardFilter do
 
   def round(%Decimal{} = input, precision) do
     precision = to_integer(precision)
-    result = Decimal.round(input, precision)
+    result = round_decimal(input, precision)
 
     if precision <= 0, do: Decimal.to_integer(result), else: decimal_to_float(result)
   end
@@ -1677,6 +1677,25 @@ defmodule Solid.StandardFilter do
   defp to_decimal(input) when is_float(input), do: Decimal.from_float(input)
   defp to_decimal(%Decimal{} = input), do: input
   defp to_decimal(_input), do: @zero
+
+  # Decimal.round/3 raises when the result has more digits than the context
+  # precision or when places is outside the exponent range. A value with no
+  # digits beyond places is already rounded. Otherwise digits are only dropped,
+  # so a precision one digit above the coefficient's (for a carry) always fits
+  defp round_decimal(value, places, mode \\ :half_up)
+
+  defp round_decimal(%Decimal{coef: coef} = value, _places, _mode) when not is_integer(coef),
+    do: value
+
+  defp round_decimal(%Decimal{exp: exp} = value, places, _mode) when exp >= -places, do: value
+
+  defp round_decimal(%Decimal{coef: coef} = value, places, mode) do
+    context = Decimal.Context.get()
+    precision = max(context.precision, byte_size(Integer.to_string(coef)) + 1)
+    context = %{context | precision: precision, emin: :infinity, emax: :infinity}
+
+    Decimal.Context.with(context, fn -> Decimal.round(value, places, mode) end)
+  end
 
   # Infinity and NaN have no float representation on the BEAM
   defp decimal_to_float(%Decimal{coef: coef} = value) when not is_integer(coef), do: value
