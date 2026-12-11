@@ -394,15 +394,43 @@ defmodule Solid.StandardFilter do
   end
 
   @doc """
-  Removes all occurrences of nil from a list
+  Removes all occurrences of nil from an array.
+
+  With a `property`, removes instead the items whose `property` is `nil`. Items are read like
+  `where` reads them. If any item has no properties at all (`nil`, a boolean, a float), the
+  whole result is `nil`.
+
+  A value that is not an array counts as an array with only that value, and `nil` as an empty
+  array.
 
   iex> Solid.StandardFilter.compact([1, nil, 2, nil, 3])
   [1, 2, 3]
+  iex> Solid.StandardFilter.compact([%{"a" => 1}, %{"a" => nil}, %{"b" => 2}], "a")
+  [%{"a" => 1}]
+  iex> Solid.StandardFilter.compact(["abc", "xyz"], "b")
+  ["abc"]
   """
-  @spec compact(term) :: list
-  def compact(input) when is_list(input), do: Enum.reject(input, &(&1 == nil))
-  def compact(input), do: compact([input])
-  def compact(input, property) when is_list(input), do: Enum.reject(input, &(&1[property] == nil))
+  @spec compact(term, term) :: list | nil
+  def compact(input, property \\ nil)
+
+  def compact(input, nil) do
+    input
+    |> to_array()
+    |> Enum.reject(&is_nil/1)
+  end
+
+  def compact(input, property) do
+    input
+    |> to_array()
+    |> Enum.reject(fn item ->
+      case fetch_property(item, property) do
+        {:ok, value} -> value == nil
+        :error -> throw({__MODULE__, :no_properties})
+      end
+    end)
+  catch
+    :throw, {__MODULE__, :no_properties} -> nil
+  end
 
   @doc """
   Concatenates (joins together) multiple arrays.

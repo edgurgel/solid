@@ -48,6 +48,13 @@
   or the character at an index, so `{{ "abc" | map: "a" }}` renders `a` instead of nothing.
   `nil`, a boolean or a float renders nothing instead of `cannot select the property`, and a
   single hash maps to a one-item array, so `{{ hash | map: "a" | size }}` is `1`
+* `compact` with a property, such as `{{ x | compact: "k" }}`, no longer raises while rendering
+  when the input is not a list or holds items that are not hashes. Items are read like `where`
+  reads them: a string is kept when it contains the property, a list of numbers renders
+  `cannot select the property 'k'`, and `nil`, a boolean or a float makes the result nothing.
+  A single hash counts as a one-item array, and `nil` as an empty one
+* `compact` flattens nested arrays like other array filters do, so
+  `{{ nested | compact | size }}` counts the inner items
 
 # 1.5.1 (2026-12-06)
 
