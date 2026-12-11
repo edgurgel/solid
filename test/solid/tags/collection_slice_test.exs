@@ -64,8 +64,8 @@ defmodule Solid.Tags.CollectionSliceTest do
       assert CollectionSlice.slice(1..1_000_000_000, -5, 2) == [1, 2]
     end
 
-    test "map yields key/value pairs" do
-      assert CollectionSlice.slice(%{"a" => 1}, 0, nil) == [{"a", 1}]
+    test "map yields key-value pairs as two-item lists" do
+      assert CollectionSlice.slice(%{"a" => 1}, 0, nil) == [["a", 1]]
       assert CollectionSlice.slice(%{"a" => 1}, 1, nil) == []
     end
   end

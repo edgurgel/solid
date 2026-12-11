@@ -246,7 +246,7 @@ defmodule Solid.ContextTest do
     end
 
     test "size and first of a hash", %{context: context} do
-      for {name, expected} <- [{"size", 2}, {"first", {"a", 1}}] do
+      for {name, expected} <- [{"size", 2}, {"first", ["a", 1]}] do
         accesses = [%AccessLiteral{loc: @loc, access_type: :dot, value: name}]
 
         var = %Variable{
