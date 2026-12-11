@@ -46,10 +46,18 @@ defimpl Solid.Matcher, for: Map do
       _ ->
         # Check if the key is a special case
         case key do
-          "first" -> @protocol.match(Enum.at(data, 0), keys)
+          "first" -> @protocol.match(first_pair(data), keys)
           "size" -> @protocol.match(map_size(data), keys)
           _ -> {:error, :not_found}
         end
+    end
+  end
+
+  # A key-value pair is a two-item list, so filters and lookups treat it like any other list
+  defp first_pair(data) do
+    case Enum.take(data, 1) do
+      [{key, value}] -> [key, value]
+      [] -> nil
     end
   end
 end

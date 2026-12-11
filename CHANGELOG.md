@@ -35,6 +35,12 @@
 * Looking up a key on `true` or `false` past the first key or by index, such as `{{ x.a.b }}` or
   `{{ x[0] }}`, renders nothing instead of raising. So does looking up a string with a key that is
   not a string or an integer, such as `{{ str[x] }}` with `x` = `true`, a float or a list (#247)
+* A key-value pair of a hash, from `{{ hash.first }}` or from looping over a hash with `for` or
+  `tablerow`, is a two-item list `[key, value]`. String filters on it no longer raise, so
+  `{{ hash.first | upcase }}` renders `["A", 1]`. `size` and `last` on a pair return `2` and the
+  value instead of `0` and nothing
+* `first` on an empty hash renders nothing instead of `{}`, and `first` on a struct such as a date
+  renders nothing instead of raising
 
 # 1.5.1 (2026-12-06)
 

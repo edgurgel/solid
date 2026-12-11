@@ -7,9 +7,17 @@ defmodule Solid.Tags.CollectionSlice do
   index `to`. A `nil` `to` means "until the end".
 
   A string is never sliced: it is iterated once, as a whole.
+
+  A map yields its key-value pairs as two-item lists, `[key, value]`.
   """
   @spec slice(Enumerable.t() | binary, integer, integer | nil) :: list
   def slice(string, _from, _to) when is_binary(string), do: [string]
+
+  def slice(map, from, to) when is_map(map) and not is_struct(map) do
+    map
+    |> Enum.map(fn {key, value} -> [key, value] end)
+    |> slice(from, to)
+  end
 
   def slice(enumerable, from, nil), do: Enum.slice(enumerable, max(from, 0)..-1//1)
 

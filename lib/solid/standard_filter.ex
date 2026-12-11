@@ -357,17 +357,19 @@ defmodule Solid.StandardFilter do
   nil
   iex> Solid.StandardFilter.first(%{"a" => "b"})
   ["a", "b"]
+  iex> Solid.StandardFilter.first(%{})
+  nil
   """
   @spec first(term) :: any
   def first(input) when is_list(input), do: List.first(input)
   def first(input) when is_binary(input), do: String.first(input)
   def first(start.._//_), do: start
-  # Maps are not ordered making this result not consistent with Ruby's liquid ordered hash
-  def first(input) when is_map(input) do
-    input
-    |> Enum.take(1)
-    |> hd()
-    |> Tuple.to_list()
+  # Maps are not ordered, so the "first" pair is whichever one the map yields first
+  def first(input) when is_map(input) and not is_struct(input) do
+    case Enum.take(input, 1) do
+      [{key, value}] -> [key, value]
+      [] -> nil
+    end
   end
 
   def first(_), do: nil

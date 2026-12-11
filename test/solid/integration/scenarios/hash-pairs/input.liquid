@@ -1,0 +1,20 @@
+## first_property
+{{ hash.first }}|{{ hash.first.size }}|{{ hash.first[0] }}|{{ hash.first.last }}
+
+## first_property_filters
+{{ hash.first | upcase }}|{{ hash.first | truncate: 5 }}|{{ hash.first | size }}|{{ hash.first | join: "=" }}|{{ hash.first | last }}
+
+## first_filter
+{{ hash | first }}|{{ hash | first | upcase }}|{{ hash | first | size }}
+
+## empty
+[{{ empty.first }}][{{ empty | first }}][{% for pair in empty %}x{% else %}none{% endfor %}]
+
+## for
+{% for pair in hash %}{{ pair }}|{{ pair | upcase }}|{{ pair | size }}|{{ pair.size }}|{{ pair[1] }}|{{ pair.first }}|{{ pair | last }}|{{ pair | join: "=" }}{% endfor %}
+
+## for_reversed_offset_limit
+{% for pair in hash reversed limit: 1 %}{{ pair | upcase }}{% endfor %}|{% for pair in hash offset: 1 %}x{% endfor %}
+
+## tablerow
+{% tablerow pair in hash %}{{ pair | upcase }}|{{ pair | size }}{% endtablerow %}
