@@ -2,6 +2,26 @@ compact
 
 {{words | compact | join}}
 {{ '123' | compact | first }}
+{{ nested_array | compact | size }}
+{{ var_nil | compact | size }}
+{{ post | compact | size }}
+{{ (1..3) | compact | join: ',' }}
+{{ hashes | compact: 'a' | map: 'a' | join: ',' }}
+{{ post | compact: 'title' | size }}
+{{ post | compact: 'x' | size }}
+{{ items_with_nil | compact: 'x' }}|{{ items_with_nil | compact: 'x' | size }}
+{{ string | compact: 'str' | join: ',' }}|{{ string | compact: 'k' | size }}
+{{ array | compact: 'a' | join: ',' }}|{{ array | compact: 0 | join: ',' }}
+{{ my_array | compact: 0 | join: ',' }}
+{{ my_array | compact: 'k' }}
+{{ my_floats | compact: 'k' }}|{{ my_floats | compact: 'k' | size }}
+{{ var_nil | compact: 'k' }}|{{ var_nil | compact: 'k' | size }}
+{{ var_false | compact: 'k' }}|{{ var_false | compact: 'k' | size }}
+{{ var_empty_array | compact: 'k' | size }}
+{{ words | compact: var_nil | join }}
+{{ mixed_types | compact: 'k' }}
+{{ hashes | compact: k: 1 | size }}
+{{ my_array | compact: k: 1 }}
 
 { "hashes" : [{ "a" : "A" }, { "a" : null }, { "a" : "C "}] }
 
