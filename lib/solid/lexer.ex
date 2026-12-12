@@ -318,7 +318,7 @@ defmodule Solid.Lexer do
 
       # Unexpected character
       _ ->
-        {:error, "Unexpected character '#{String.first(text)}'", text,
+        {:error, "Unexpected character '" <> first_char(text) <> "'", text,
          %{line: line, column: column}}
     end
   end
@@ -402,10 +402,15 @@ defmodule Solid.Lexer do
 
       # Unexpected character
       _ ->
-        {:error, "Unexpected character '#{String.first(text)}'", text,
+        {:error, "Unexpected character '" <> first_char(text) <> "'", text,
          %{line: line, column: column}}
     end
   end
+
+  # The first codepoint of the input, or its first byte when that is not valid UTF-8.
+  # Kept to plain binary matching so the lexer needs no Unicode tables.
+  defp first_char(<<char::utf8, _::binary>>), do: <<char::utf8>>
+  defp first_char(<<byte, _::binary>>), do: <<byte>>
 
   defp comparison_operator(?<), do: :<
   defp comparison_operator(?>), do: :>
@@ -485,7 +490,7 @@ defmodule Solid.Lexer do
   defp string_end(text, quotes, line, column, len) do
     case text do
       "" ->
-        {:error, "String with #{[quotes]} not terminated"}
+        {:error, "String with " <> <<quotes>> <> " not terminated"}
 
       <<"\n", rest::binary>> ->
         string_end(rest, quotes, line + 1, column, len + 1)

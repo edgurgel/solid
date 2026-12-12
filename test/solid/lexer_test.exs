@@ -318,6 +318,24 @@ defmodule Solid.LexerTest do
                {:error, "Unexpected character '-'", "- }}", %{line: 1, column: 4}}
     end
 
+    test "errors quote the first codepoint of an unexpected character" do
+      for {text, char} <- [
+            {<<"é"::utf8, " }}">>, <<"é"::utf8>>},
+            {<<0x1F600::utf8, " }}">>, <<0x1F600::utf8>>},
+            # A character followed by a combining accent (U+0301) quotes only the character
+            {<<"@", 0x301::utf8, " }}">>, "@"},
+            # An emoji family joined by U+200D quotes only its first emoji
+            {<<0x1F468::utf8, 0x200D::utf8, 0x1F469::utf8, " }}">>, <<0x1F468::utf8>>},
+            # Bytes that are not valid UTF-8 are quoted one at a time
+            {<<0xFF, " }}">>, <<0xFF>>}
+          ] do
+        context = ("{{ " <> text) |> build_context()
+
+        assert Lexer.tokenize_object(context) ==
+                 {:error, "Unexpected character '" <> char <> "'", text, %{line: 1, column: 4}}
+      end
+    end
+
     test "identifiers" do
       context = "{{abc efg? a123 a-_b?}}" |> build_context()
 

@@ -31,6 +31,13 @@
 
 # 1.5.2 (2026-12-13)
 
+## Enhancements
+
+* The lexer no longer needs Unicode tables to report an unexpected character. The message quotes
+  the character's first codepoint, so a character made of several codepoints, such as `@`
+  followed by a combining accent or an emoji family, is quoted only up to its first codepoint.
+  Other characters, and bytes that are not valid UTF-8, are quoted as before
+
 ## Bug fixes
 
 * A large width in a `date` format, such as `{{ 0 | date: "%99999999Y" }}`, no longer takes
