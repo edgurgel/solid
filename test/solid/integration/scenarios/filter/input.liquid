@@ -503,6 +503,9 @@ base64
 
 {{ "one two three" | base64_encode }}
 {{ 1 | base64_encode }}
+{{ post | base64_encode }}
+{{ var_empty_hash | base64_encode }}
+{{ (1..3) | base64_encode }}
 
 {{ "b25lIHR3byB0aHJlZQ==" | base64_decode }}
 {{ unknown | base64_decode }}
@@ -511,6 +514,9 @@ base64
 
 {{ "https://github.com/edgurgel/solid" | base64_url_safe_encode }}
 {{ 1 | base64_url_safe_encode }}
+{{ post | base64_url_safe_encode }}
+{{ var_empty_hash | base64_url_safe_encode }}
+{{ (1..3) | base64_url_safe_encode }}
 
 {{ "aHR0cHM6Ly9naXRodWIuY29tL2VkZ3VyZ2VsL3NvbGlk" | base64_url_safe_decode }}
 {{ unknown | base64_url_safe_decode }}
@@ -746,6 +752,10 @@ sort_natural
 {{ items | sort_natural: 'n' | map: 'i' | join: ',' }}
 {{ array | sort_natural: unknown | join: '#' }}
 {{ items_with_nil | sort_natural: 'x' }}
+{{ post | sort_natural }}
+{{ post | sort_natural | size }}
+{{ var_empty_hash | sort_natural }}
+{% assign s = post | sort_natural %}{{ s[0].title }}
 
 strip_html
 

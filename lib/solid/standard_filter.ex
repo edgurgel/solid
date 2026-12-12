@@ -1038,16 +1038,10 @@ defmodule Solid.StandardFilter do
   [%{"t" => "a"}, %{"t" => "b"}, %{"t" => "C"}]
 
   iex> Solid.StandardFilter.sort_natural(123)
-  "123"
+  [123]
   """
-  @spec sort_natural(any, any) :: any
-  def sort_natural(input, property \\ nil)
-
-  def sort_natural(input, nil) when not is_list(input) and not is_struct(input, Range) do
-    to_string(input)
-  end
-
-  def sort_natural(input, property) do
+  @spec sort_natural(any, any) :: list | nil
+  def sort_natural(input, property \\ nil) do
     sort_by_property(input, property, &compare_natural/2)
   end
 
@@ -1594,7 +1588,7 @@ defmodule Solid.StandardFilter do
   @spec base64_encode(term) :: String.t()
   def base64_encode(input) do
     input
-    |> to_string()
+    |> to_str()
     |> Base.encode64()
   end
 
@@ -1628,7 +1622,7 @@ defmodule Solid.StandardFilter do
   @spec base64_url_safe_encode(term) :: String.t()
   def base64_url_safe_encode(input) do
     input
-    |> to_string()
+    |> to_str()
     |> Base.url_encode64()
   end
 
