@@ -5,6 +5,26 @@ defmodule Solid.StandardFilterTest do
 
   @loc %Solid.Parser.Loc{line: 1, column: 1}
 
+  describe "date format widths" do
+    test "pads to a width of up to 1000" do
+      assert StandardFilter.date(0, "%010d|%_5d|%-10A") == "0000000001|    1|Thursday"
+      assert StandardFilter.date(0, "%1000Y") == String.duplicate("0", 996) <> "1970"
+      assert StandardFilter.date(0, "%%1001d|%%%5d") == "%1001d|%00001"
+    end
+
+    test "is an error above a width of 1000" do
+      for format <- ["%1001Y", "%99999999Y", "%-99999999d", "a%_00009999999999db"] do
+        assert {:error, %Solid.ArgumentError{message: "internal"}} =
+                 StandardFilter.apply("date", [0, format], @loc, [])
+      end
+    end
+
+    test "renders the error" do
+      assert Solid.Helpers.render(~s({{ 0 | date: "%99999999Y" }})) ==
+               "Liquid error (line 1): internal"
+    end
+  end
+
   describe "string filters on structs" do
     test "decimals use their text form" do
       assert StandardFilter.append(Decimal.new("1995"), "cm3") == "1995.0cm3"

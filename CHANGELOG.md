@@ -2,6 +2,9 @@
 
 ## Bug fixes
 
+* A large width in a `date` format, such as `{{ 0 | date: "%99999999Y" }}`, no longer takes
+  seconds of CPU and gigabytes of memory to render. A width above 1000 renders
+  `Liquid error (line N): internal`
 * `contains` with a string on the left and a range or a list holding `nil` on the right, such
   as `{% if 'a1..2' contains (1..2) %}`, no longer raises while rendering. The right side is read
   as text first, so a range reads as `1..2`, a list as `[1, 2]` and a hash as `{"a"=>1}`: the
