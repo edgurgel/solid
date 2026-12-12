@@ -516,4 +516,33 @@ defmodule Solid.Tags.IfTagTest do
       assert render(template) == "!\n\n\n\n\n    \n\n\n\n\n!"
     end
   end
+
+  describe "and/or" do
+    defp render_with_errors(template) do
+      {:ok, output, errors} = template |> Solid.parse!() |> Solid.render(%{})
+      {to_string(output), Enum.map(errors, & &1.message)}
+    end
+
+    @error "comparison of Integer with String failed"
+
+    test "error on the right side of or" do
+      assert render_with_errors("{% if false or 1 > 'a' %}y{% endif %}") ==
+               {"Liquid error (line 1): #{@error}", [@error]}
+
+      assert render_with_errors("{% unless false or 1 > 'a' %}y{% endunless %}") ==
+               {"Liquid error (line 1): #{@error}", [@error]}
+
+      assert render_with_errors("{% if false %}{% elsif false or 1 < 'a' %}y{% endif %}") ==
+               {"Liquid error (line 1): #{@error}", [@error]}
+    end
+
+    test "or with a true left side skips its right side" do
+      assert render_with_errors("{% if true or 1 > 'a' %}y{% endif %}") == {"y", []}
+    end
+
+    test "and with a false left side skips its right side" do
+      assert render_with_errors("{% if false and 1 > 'a' %}y{% else %}n{% endif %}") ==
+               {"n", []}
+    end
+  end
 end

@@ -188,6 +188,46 @@ defmodule Solid.ConditionExpressionTest do
       assert ConditionExpression.eval(condition, context, []) == {:ok, false, context}
     end
 
+    test "error on the right side of or" do
+      {:ok, condition} = parse(~s(false or 1 > "a"))
+      context = %Solid.Context{}
+
+      assert {:error, %Solid.ArgumentError{message: "comparison of Integer with String failed"},
+              ^context} = ConditionExpression.eval(condition, context, [])
+    end
+
+    test "error on the right side of and" do
+      {:ok, condition} = parse(~s(true and 1 > "a"))
+      context = %Solid.Context{}
+
+      assert {:error, %Solid.ArgumentError{message: "comparison of Integer with String failed"},
+              ^context} = ConditionExpression.eval(condition, context, [])
+    end
+
+    test "or does not evaluate its right side when the left side is true" do
+      {:ok, condition} = parse(~s(true or 1 > "a" or missing))
+      context = %Solid.Context{}
+
+      assert ConditionExpression.eval(condition, context, strict_variables: true) ==
+               {:ok, true, context}
+    end
+
+    test "and does not evaluate its right side when the left side is false" do
+      {:ok, condition} = parse(~s(false and 1 > "a" and missing))
+      context = %Solid.Context{}
+
+      assert ConditionExpression.eval(condition, context, strict_variables: true) ==
+               {:ok, false, context}
+    end
+
+    test "or evaluates its right side when the left side is false" do
+      {:ok, condition} = parse(~s(false or missing))
+      context = %Solid.Context{}
+
+      assert {:ok, false, %Solid.Context{errors: [%Solid.UndefinedVariableError{}]}} =
+               ConditionExpression.eval(condition, context, strict_variables: true)
+    end
+
     test "unary condition with filter" do
       template = "items | size"
       {:ok, condition} = parse(template, filters_in_conditional_tags: true)
