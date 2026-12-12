@@ -83,12 +83,6 @@ defmodule Solid.BinaryCondition do
   def eval({v1, :contains, v2}) when is_map(v1) and not is_struct(v1),
     do: {:ok, Map.has_key?(v1, v2)}
 
-  def eval({v1, _, v2})
-      when (is_map(v1) or is_map(v2)) and not is_struct(v1) and not is_struct(v2),
-      do: {:ok, false}
-
-  def eval({v1, :contains, v2}) when is_list(v1), do: {:ok, v2 in v1}
-
   # A string contains `blank` and `empty`, which read as `""` here
   def eval({v1, :contains, %struct{}}) when is_binary(v1) and struct in @blank_literals,
     do: {:ok, true}
@@ -96,7 +90,15 @@ defmodule Solid.BinaryCondition do
   def eval({v1, :contains, v2}) when is_binary(v1) and is_binary(v2),
     do: {:ok, String.contains?(v1, v2)}
 
-  def eval({v1, :contains, v2}) when is_binary(v1), do: {:ok, String.contains?(v1, to_string(v2))}
+  # When the left side is a string, the right side is read as text first: a range as `1..2`,
+  # a list as `[1, 2]` and a hash as `{"a"=>1}`
+  def eval({v1, :contains, v2}) when is_binary(v1), do: {:ok, String.contains?(v1, to_text(v2))}
+
+  def eval({v1, _, v2})
+      when (is_map(v1) or is_map(v2)) and not is_struct(v1) and not is_struct(v2),
+      do: {:ok, false}
+
+  def eval({v1, :contains, v2}) when is_list(v1), do: {:ok, v2 in v1}
 
   def eval({_v1, :contains, _v2}), do: {:ok, false}
 
@@ -138,6 +140,14 @@ defmodule Solid.BinaryCondition do
 
   def eval({v1, :<>, v2}), do: {:ok, apply(Kernel, :!=, [v1, v2])}
   def eval({v1, op, v2}), do: {:ok, apply(Kernel, op, [v1, v2])}
+
+  defp to_text(%Decimal{} = value), do: Solid.NumberHelper.decimal_to_string(value)
+  defp to_text(value) when is_float(value), do: Solid.NumberHelper.float_to_string(value)
+
+  defp to_text(value) when is_list(value) or is_map(value) or is_struct(value, Range),
+    do: Solid.Inspect.inspect(value)
+
+  defp to_text(value), do: to_string(value)
 
   defp compare_decimals(v1, op, v2) do
     order = Decimal.compare(to_decimal(v1), to_decimal(v2))
