@@ -191,6 +191,25 @@ defmodule Solid.Tags.TablerowTagTest do
                  ~s(<tr class="row2"><td class="col1">3</td></tr>\n)
     end
 
+    test "cols of 0 or less puts every cell in one row" do
+      template =
+        "{% tablerow i in (1..3) cols: c %}{{ i }}-{{ tablerowloop.index }}-{{ tablerowloop.col_last }}{% endtablerow %}"
+
+      expected =
+        ~s(<tr class="row1">\n<td class="col1">1-1-false</td><td class="col2">2-2-false</td>) <>
+          ~s(<td class="col3">3-3-false</td></tr>\n)
+
+      for c <- [0, -1, -5] do
+        assert Solid.Helpers.render(template, %{"c" => c}) == expected
+      end
+    end
+
+    test "cols of 0 with an empty collection" do
+      template = "{% tablerow i in items cols: 0 %}{{ i }}{% endtablerow %}"
+
+      assert Solid.Helpers.render(template, %{"items" => []}) == ~s(<tr class="row1">\n</tr>\n)
+    end
+
     test "limit counts from the offset" do
       template =
         "{% tablerow i in (1..5) offset: 2 limit: 2 %}{{ i }}-{{ tablerowloop.length }}{% endtablerow %}"

@@ -5,6 +5,8 @@
 * `increment` or `decrement` on a value that is not a number, such as a list, a string or
   `true`, no longer raises while rendering. It renders `Liquid error (line N): internal` and
   leaves the value as it is. A float still counts up or down from its value
+* `tablerow` with a `cols` of 0 or less, such as `cols: 0` or `cols: -1`, no longer raises while
+  rendering. Every cell goes in one row, and `tablerowloop.col_last` is never `true`
 * A list, map or tuple as a `for` or `tablerow` `limit`, `offset` or `cols`, or as a range bound,
   no longer raises while rendering. It is treated like any other value that is not an integer:
   `for`'s `limit` and `offset` render `invalid integer`, and a range bound counts as 0. A list
