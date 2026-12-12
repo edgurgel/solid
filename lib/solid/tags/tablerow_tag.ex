@@ -153,11 +153,13 @@ defmodule Solid.Tags.TablerowTag do
     defp render_table_row(enumerable, length, tag, context, options) do
       enumerable_key = tag.variable.identifier
       {:ok, cols, context} = cols(length, tag, context, options)
+      # With cols of 0 or less every cell goes in one row, and no cell is the last column
+      row_size = if cols > 0, do: cols, else: length
 
       try do
         {html, context} =
           enumerable
-          |> Stream.chunk_every(cols)
+          |> Stream.chunk_every(row_size)
           |> Stream.with_index(1)
           |> Enum.reduce({[], context}, fn {chunk, row}, {tr_acc, context} ->
             tr =
