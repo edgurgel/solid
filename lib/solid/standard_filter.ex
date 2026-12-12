@@ -215,6 +215,8 @@ defmodule Solid.StandardFilter do
   def date(date, format) when format in [nil, ""] or is_struct(format, Empty), do: date
 
   def date(date, format) when is_map(date) and is_binary(format) do
+    if date_width_too_large?(format), do: raise(%Solid.ArgumentError{message: "internal"})
+
     try do
       Calendar.strftime(date, format)
     rescue
@@ -253,6 +255,21 @@ defmodule Solid.StandardFilter do
   end
 
   def date(date, _), do: date
+
+  # `Calendar.strftime/2` pads a directive such as `%10d` to whatever width it is given, one
+  # character at a time, so a huge width takes seconds and gigabytes. A width has no leading
+  # zero (`0` is a flag), so more than 4 digits is always too large. `%%` is a literal `%`, so
+  # digits after it are text.
+  @date_max_width 1000
+
+  defp date_width_too_large?(format) do
+    ~r/%%|%[-_0^#]*(\d+)/
+    |> Regex.scan(format, capture: :all_but_first)
+    |> Enum.any?(fn
+      [width] -> byte_size(width) > 4 or String.to_integer(width) > @date_max_width
+      [] -> false
+    end)
+  end
 
   @doc """
   Allows you to specify a fallback in case a value doesn’t exist.

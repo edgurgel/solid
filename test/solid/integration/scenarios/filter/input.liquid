@@ -471,6 +471,11 @@ date
 {{ 946684800 | date: "%Y" }}
 {{ "now" | date: "%Y-%m-%d %H:%M" }}
 {{ "invalid-date" | date: "%Y" }}
+{{ 0 | date: "%010d|%_5d|%-10A" }} {{ 0 | date: "%1000Y" | size }}
+{{ 0 | date: "%99999999Y" }} {{ 0 | date: "%_99999999d" }} {{ 0 | date: "%2147483647Y" }}
+{{ 0 | date: "%1000d" | size }} {{ 0 | date: "%_1000A" | size }} {{ 0 | date: "%1000Y%1000d" | size }} {{ 0 | date: "%_1000d" | slice: 995, 5 }}|
+{{ 0 | date: "%-1000d" }} {{ 0 | date: "x%-1000dx" }} {{ 0 | date: "%01000d" | size }} {{ 0 | date: "%%1001d" }} {{ 0 | date: "%%%1000d" | size }}
+{{ 0 | date: "%4718593Y" }} {{ 0 | date: "a%5242880Y" }}
 
 modulo
 
