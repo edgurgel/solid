@@ -276,3 +276,7 @@ blank and empty outside a comparison are '':
 {% assign l = 'a' | split: ',' %}{% if l contains empty %}T{% else %}F{% endif %}{% if empty contains '' %}T{% else %}F{% endif %}{% if '' contains empty %}T{% else %}F{% endif %}{% if 'abc' contains blank %}T{% else %}F{% endif %}{% if nil contains empty %}T{% else %}F{% endif %}
 {% if empty %}T{% else %}F{% endif %}{% unless blank %}T{% else %}F{% endunless %}{% if 1 == empty %}T{% else %}F{% endif %}{% if empty == 1 %}T{% else %}F{% endif %}
 [{{ empty }}][{{ blank | append: 'x' }}][{{ empty | size }}][{{ nil | default: empty | size }}][{{ 'a' | replace: 'a', empty }}]
+contains with a string on the left reads the right side as text:
+{% assign range = (1..2) %}{% if 'a1..2' contains (1..2) %}T{% else %}F{% endif %}{% if 'a1..2' contains range %}T{% else %}F{% endif %}{% if '3..1' contains (3..1) %}T{% else %}F{% endif %}{% if 'a' contains (1..2) %}T{% else %}F{% endif %}
+{% if 'x[1, 2]x' contains array_full %}T{% else %}F{% endif %}{% if '["a", "b", "c"]' contains string-array %}T{% else %}F{% endif %}{% if 'abc' contains string-array %}T{% else %}F{% endif %}{% if '[1, 2, nil]' contains array_with_nil %}T{% else %}F{% endif %}{% if '[]' contains array_empty %}T{% else %}F{% endif %}
+{% if 'x{"foo"=>"bar"}' contains hash_foo %}T{% else %}F{% endif %}{% if '{}' contains hash_empty %}T{% else %}F{% endif %}{% if '1.5' contains 1.5 %}T{% else %}F{% endif %}{% if 'true' contains true_value %}T{% else %}F{% endif %}

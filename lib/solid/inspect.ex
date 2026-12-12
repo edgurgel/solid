@@ -22,6 +22,8 @@ defmodule Solid.Inspect do
   defp do_inspect(float) when is_float(float), do: Solid.NumberHelper.float_to_string(float)
   defp do_inspect(%Decimal{} = decimal), do: Solid.NumberHelper.decimal_inspect(decimal)
 
+  defp do_inspect(first..last//_), do: "#{first}..#{last}"
+
   defp do_inspect(struct) when is_struct(struct) do
     if String.Chars.impl_for(struct), do: to_string(struct), else: Kernel.inspect(struct)
   end

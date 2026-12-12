@@ -23,6 +23,12 @@ defmodule Solid.InspectTest do
       assert Solid.Inspect.inspect([2.5, 1.0e15, 1.0e-5]) == "[2.5, 1.0e+15, 1.0e-05]"
     end
 
+    test "ranges" do
+      assert Solid.Inspect.inspect(1..3) == "1..3"
+      assert Solid.Inspect.inspect(3..1//1) == "3..1"
+      assert Solid.Inspect.inspect([1..2]) == "[1..2]"
+    end
+
     test "structs" do
       assert Solid.Inspect.inspect([~D[2024-01-02]]) == "[2024-01-02]"
     end

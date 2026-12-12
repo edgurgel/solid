@@ -122,6 +122,19 @@ defmodule Solid.BinaryConditionTest do
       assert eval({nil, :contains, "a"}) == {:ok, false}
     end
 
+    test "contains with a string on the left reads the right side as text" do
+      assert eval({"a1..2", :contains, 1..2//1}) == {:ok, true}
+      assert eval({"3..1", :contains, 3..1//1}) == {:ok, true}
+      assert eval({"a", :contains, 1..2//1}) == {:ok, false}
+      assert eval({"x[1, 2]", :contains, [1, 2]}) == {:ok, true}
+      assert eval({"[nil]", :contains, [nil]}) == {:ok, true}
+      assert eval({"ab", :contains, ["a", "b"]}) == {:ok, false}
+      assert eval({~s(x{"a"=>1}), :contains, %{"a" => 1}}) == {:ok, true}
+      assert eval({"foo", :contains, %{"a" => 1}}) == {:ok, false}
+      assert eval({"1.5", :contains, 1.5}) == {:ok, true}
+      assert eval({"1.5", :contains, Decimal.new("1.5")}) == {:ok, true}
+    end
+
     test "contains on a map checks its keys" do
       assert eval({%{"foo" => "bar"}, :contains, "foo"}) == {:ok, true}
       assert eval({%{"foo" => "bar"}, :contains, "bar"}) == {:ok, false}

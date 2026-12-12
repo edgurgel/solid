@@ -2,6 +2,14 @@
 
 ## Bug fixes
 
+* `contains` with a string on the left and a range or a list holding `nil` on the right, such
+  as `{% if 'a1..2' contains (1..2) %}`, no longer raises while rendering. The right side is read
+  as text first, so a range reads as `1..2`, a list as `[1, 2]` and a hash as `{"a"=>1}`: the
+  example is true, and a hash on the right is now looked for in the string instead of always
+  being false. A list is no longer read as its characters joined, so `'ab' contains list` with
+  `["a", "b"]` is false
+* A range output in its text form, such as `{{ (3..1) | base64_encode }}`, reads `3..1`
+  instead of `3..1//1`
 * `base64_encode` and `base64_url_safe_encode` on a hash or a range, such as
   `{{ (1..3) | base64_encode }}`, no longer raise while rendering. The value is encoded in the
   same text form it renders as, such as `{"a"=>1}` or `1..3`
