@@ -41,6 +41,20 @@ defmodule Solid.InspectTest do
       assert render(~s({{ a | append: "!" }}), %{"a" => [%{}, "x"]}) == ~s([{}, "x"]!)
     end
 
+    test "base64 filters encode maps and ranges in the same format" do
+      assert render("{{ a | base64_encode }}", %{"a" => %{"b" => 1}}) ==
+               Base.encode64(~s({"b"=>1}))
+
+      assert render("{{ a | base64_url_safe_encode }}", %{"a" => %{}}) == Base.url_encode64("{}")
+      assert render("{{ (1..3) | base64_encode }}", %{}) == Base.encode64("1..3")
+      assert render("{{ (1..3) | base64_url_safe_encode }}", %{}) == Base.url_encode64("1..3")
+    end
+
+    test "sort_natural treats a map as a one-item array" do
+      assert render("{{ a | sort_natural }}", %{"a" => %{"b" => 1}}) == ~s({"b"=>1})
+      assert render("{{ a | sort_natural | size }}", %{"a" => %{"b" => 1}}) == "1"
+    end
+
     test "filters returning maps" do
       data = %{"a" => ["a", "b", %{}]}
       assert render("{{ a | last }}", data) == "{}"

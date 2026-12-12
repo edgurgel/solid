@@ -2,6 +2,11 @@
 
 ## Bug fixes
 
+* `base64_encode` and `base64_url_safe_encode` on a hash or a range, such as
+  `{{ (1..3) | base64_encode }}`, no longer raise while rendering. The value is encoded in the
+  same text form it renders as, such as `{"a"=>1}` or `1..3`
+* `sort_natural` on a hash no longer raises while rendering. Like `sort`, it treats any value
+  that is not an array as an array of one item, so `{{ hash | sort_natural }}` renders the hash
 * An error on the right side of `or`, such as `{% if false or 1 > 'a' %}`, no longer raises
   while rendering. It renders `Liquid error (line N): comparison of Integer with String failed`.
   `and` and `or` now stop once the result is known: the right side of `or` is only evaluated
