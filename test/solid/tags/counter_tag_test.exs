@@ -106,5 +106,34 @@ defmodule Solid.Tags.CounterTagTest do
       assert Renderable.render(tag, context, []) ==
                {["40"], %Context{counter_vars: %{"var1" => 40}}}
     end
+
+    test "increment and decrement a float" do
+      context = %Context{counter_vars: %{"var1" => 1.5}}
+
+      {:ok, increment, _rest} = parse(~s<{% increment var1 %}>)
+      {:ok, decrement, _rest} = parse(~s<{% decrement var1 %}>)
+
+      assert Renderable.render(increment, context, []) ==
+               {["1.5"], %Context{counter_vars: %{"var1" => 2.5}}}
+
+      assert Renderable.render(decrement, context, []) ==
+               {["0.5"], %Context{counter_vars: %{"var1" => 0.5}}}
+    end
+
+    test "increment and decrement a value that is not a number" do
+      for operation <- ~w(increment decrement), value <- [[], "a", "5", true, %{"a" => 1}] do
+        context = %Context{counter_vars: %{"var1" => value}}
+        {:ok, tag, _rest} = parse(~s<{% #{operation} var1 %}>)
+
+        assert {["Liquid error (line 1): internal"], context} =
+                 Renderable.render(tag, context, [])
+
+        assert context.counter_vars == %{"var1" => value}
+
+        assert context.errors == [
+                 %Solid.ArgumentError{loc: %Loc{line: 1, column: 1}, message: "internal"}
+               ]
+      end
+    end
   end
 end

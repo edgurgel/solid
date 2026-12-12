@@ -1,1 +1,14 @@
-{}
+{
+  "a_float": 1.5,
+  "a_false": false,
+  "a_list": [
+    1,
+    2
+  ],
+  "a_string": "a",
+  "a_numeric_string": "5",
+  "a_true": true,
+  "a_map": {
+    "a": 1
+  }
+}

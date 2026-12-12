@@ -49,3 +49,10 @@ increment with initial value
 {% increment "yo" %}
 {% increment "yo" %}
 {% increment "yo" %}
+
+values that are not numbers
+
+{% increment a_float %}|{% increment a_float %}|{{ a_float }}
+{% increment a_false %}|{% increment a_false %}
+{% increment a_list %}|{{ a_list | join: "," }}
+{% increment a_string %}|{% increment a_numeric_string %}|{% increment a_true %}|{% increment a_map %}
