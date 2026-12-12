@@ -2,6 +2,12 @@
 
 ## Bug fixes
 
+* An error on the right side of `or`, such as `{% if false or 1 > 'a' %}`, no longer raises
+  while rendering. It renders `Liquid error (line N): comparison of Integer with String failed`.
+  `and` and `or` now stop once the result is known: the right side of `or` is only evaluated
+  when the left side is false, and the right side of `and` only when the left side is true. So
+  `{% if true or 1 > 'a' %}` is true and `{% if false and 1 > 'a' %}` is false, without an error,
+  and with `strict_variables` an undefined variable on a side that is skipped is not reported
 * `increment` or `decrement` on a value that is not a number, such as a list, a string or
   `true`, no longer raises while rendering. It renders `Liquid error (line N): internal` and
   leaves the value as it is. A float still counts up or down from its value

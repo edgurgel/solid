@@ -111,18 +111,9 @@ defmodule Solid.ConditionExpression do
 
   defp eval_child_condition(left_side, condition, context, options) do
     case condition.child_condition do
-      {:and, child_condition} ->
-        with {:ok, result, context} <- eval(child_condition, context, options) do
-          {:ok, left_side and result, context}
-        end
-
-      {:or, child_condition} ->
-        with {:ok, result, context} = eval(child_condition, context, options) do
-          {:ok, left_side or result, context}
-        end
-
-      nil ->
-        {:ok, left_side, context}
+      {:and, child_condition} when left_side -> eval(child_condition, context, options)
+      {:or, child_condition} when not left_side -> eval(child_condition, context, options)
+      _ -> {:ok, left_side, context}
     end
   end
 
