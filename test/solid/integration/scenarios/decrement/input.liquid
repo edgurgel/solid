@@ -1,3 +1,7 @@
 {% decrement variable %} {% decrement variable %} {% decrement variable %}
 {% decrement x %} {% decrement x %} {% increment x %}
 {% decrement y %}{{ y }} {% decrement y %}{{ y }}
+{% decrement a_float %}|{% decrement a_float %}|{{ a_float }}
+{% decrement a_false %}|{% decrement a_false %}
+{% decrement a_list %}|{{ a_list | join: "," }}
+{% decrement a_string %}|{% decrement a_numeric_string %}|{% decrement a_true %}|{% decrement a_map %}
