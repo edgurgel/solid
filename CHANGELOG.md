@@ -6,6 +6,10 @@
   range, such as `{% for i in (1..1000000000000) %}{{ i }}{% break %}{% endfor %}`, renders
   right away instead of running out of memory before the first iteration. `offset`, `limit`,
   `reversed`, `forloop` and `tablerowloop` work out their values from the range's bounds
+* A float literal too large for a float, such as `{{ 999…9.0 }}` with 400 digits, no longer
+  raises `ArgumentError` while parsing. It renders `Infinity` (or `-Infinity`), as in Liquid
+  Ruby. The limit is 2^1024 − 2^970, about 1.7976931348623158e308. A literal at or above it
+  becomes `Infinity`. A smaller literal rounds to the largest float
 
 # 1.5.2 (2026-12-13)
 

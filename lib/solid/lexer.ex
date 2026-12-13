@@ -456,7 +456,15 @@ defmodule Solid.Lexer do
   defp number_end_float(_text, len), do: {:float, len}
 
   defp number_token(:integer, loc, number), do: {:integer, loc, String.to_integer(number)}
-  defp number_token(:float, loc, number), do: {:float, loc, String.to_float(number)}
+  defp number_token(:float, loc, number), do: {:float, loc, to_float(number)}
+
+  defp to_float(number) do
+    String.to_float(number)
+  rescue
+    ArgumentError ->
+      sign = if String.starts_with?(number, "-"), do: -1, else: 1
+      %Decimal{sign: sign, coef: :inf}
+  end
 
   defp tokenize_string(<<quotes, rest::binary>> = text, line, column) do
     case string_end(rest, quotes, line, column + 1, 0) do

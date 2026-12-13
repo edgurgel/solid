@@ -471,6 +471,19 @@ defmodule Solid.LexerTest do
                 ], %ParserContext{rest: "", line: 1, column: 12, mode: :normal}}
     end
 
+    test "float beyond the largest double overflows to Infinity" do
+      digits = String.duplicate("9", 400)
+
+      assert {:ok, [{:float, _, %Decimal{sign: 1, coef: :inf}}, {:end, _}], _} =
+               Lexer.tokenize_object(build_context("{{ #{digits}.0 }}"))
+
+      assert {:ok, [{:float, _, %Decimal{sign: -1, coef: :inf}}, {:end, _}], _} =
+               Lexer.tokenize_object(build_context("{{ -#{digits}.0 }}"))
+
+      assert {:ok, template} = Solid.parse("{{ #{digits}.0 }}")
+      assert Solid.render!(template, %{}) |> IO.iodata_to_binary() == "Infinity"
+    end
+
     test "number and a dot" do
       context = "{{ 123. }}" |> build_context
 
