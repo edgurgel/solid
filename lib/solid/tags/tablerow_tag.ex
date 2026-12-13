@@ -156,55 +156,50 @@ defmodule Solid.Tags.TablerowTag do
       # With cols of 0 or less every cell goes in one row, and no cell is the last column
       row_size = if cols > 0, do: cols, else: length
 
+      # Row and column come from the index, so that a range is walked without building a list
       try do
-        {html, context} =
-          enumerable
-          |> Stream.chunk_every(row_size)
-          |> Stream.with_index(1)
-          |> Enum.reduce({[], context}, fn {chunk, row}, {tr_acc, context} ->
-            tr =
-              if row == 1, do: ~s(<tr class="row#{row}">\n), else: ~s(<tr class="row#{row}">)
+        {_index, html, context} =
+          Enum.reduce(enumerable, {1, [], context}, fn item, {index, acc, context} ->
+            row = div(index - 1, row_size) + 1
+            col = rem(index - 1, row_size) + 1
+            acc = if col == 1, do: [open_row(row) | acc], else: acc
 
-            {tds, context} =
-              chunk
-              |> Stream.with_index(1)
-              |> Enum.reduce({[], context}, fn {item, col}, {acc, context} ->
-                index = row * cols + col - cols
+            context =
+              context
+              |> set_enumerable_value(enumerable_key, item)
+              |> put_tablerowloop(col, row, cols, index, length)
 
-                context =
-                  context
-                  |> set_enumerable_value(enumerable_key, item)
-                  |> put_tablerowloop(col, row, cols, index, length)
+            {acc, context} =
+              try do
+                {content, context} = Solid.render(tag.body, context, options)
+                {[~s(<td class="col#{col}">#{content}</td>) | acc], context}
+              catch
+                {:break_exp, result, context} ->
+                  throw({:result, [~s(<td class="col#{col}">#{result}</td>) | acc], context})
 
-                try do
-                  {content, context} = Solid.render(tag.body, context, options)
-                  td = ~s(<td class="col#{col}">#{content}</td>)
-                  {[td | acc], context}
-                catch
-                  {:break_exp, result, context} ->
-                    td = ~s(<td class="col#{col}">#{result}</td>)
+                {:continue_exp, result, context} ->
+                  {[~s(<td class="col#{col}">#{result}</td>) | acc], context}
+              end
 
-                    throw({:result, [td, Enum.reverse(acc), tr | tr_acc], context})
-
-                  {:continue_exp, result, context} ->
-                    td = ~s(<td class="col#{col}">#{result}</td>)
-                    {[td | acc], context}
-                end
-              end)
-
-            tds = Enum.reverse(tds)
-
-            {["</tr>\n", tds, tr | tr_acc], context}
+            acc = if col == row_size, do: ["</tr>\n" | acc], else: acc
+            {index + 1, acc, context}
           end)
 
         context = cleanup_context(context, enumerable_key)
-        {Enum.reverse(html), context}
+        {Enum.reverse(close_row(html)), context}
       catch
         {:result, result, context} ->
           context = cleanup_context(context, enumerable_key)
           {Enum.reverse(["</tr>\n" | result]), context}
       end
     end
+
+    defp open_row(1), do: ~s(<tr class="row1">\n)
+    defp open_row(row), do: ~s(<tr class="row#{row}">)
+
+    # The last row is closed here when it has fewer cells than a full row
+    defp close_row(["</tr>\n" | _] = html), do: html
+    defp close_row(html), do: ["</tr>\n" | html]
 
     defp cleanup_context(context, enumerable_key) do
       iteration_vars = Map.drop(context.iteration_vars, [enumerable_key, "tablerowloop"])
@@ -270,7 +265,7 @@ defmodule Solid.Tags.TablerowTag do
         to = if limit, do: from + limit
         segment = CollectionSlice.slice(enumerable, from, to)
         # tablerowloop.length and the default cols count the segment, not the collection
-        {:ok, segment, length(segment), context}
+        {:ok, segment, Enum.count(segment), context}
       end
     end
 

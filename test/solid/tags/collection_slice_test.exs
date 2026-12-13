@@ -54,14 +54,23 @@ defmodule Solid.Tags.CollectionSliceTest do
       assert CollectionSlice.slice([], -1, 2) == []
     end
 
-    test "range" do
-      assert CollectionSlice.slice(0..5, 2, nil) == [2, 3, 4, 5]
-      assert CollectionSlice.slice(0..5, -2, 2) == [0, 1]
+    test "range stays a range" do
+      assert CollectionSlice.slice(0..5, 2, nil) == 2..5
+      assert CollectionSlice.slice(0..5, -2, 2) == 0..1
+      assert CollectionSlice.slice(0..5, 1, 10) == 1..5
+      assert CollectionSlice.slice(3..3, 0, nil) == 3..3
     end
 
-    test "huge range with an end is not materialized" do
-      assert CollectionSlice.slice(1..1_000_000_000, 5, 7) == [6, 7]
-      assert CollectionSlice.slice(1..1_000_000_000, -5, 2) == [1, 2]
+    test "empty slice of a range is an empty list" do
+      assert CollectionSlice.slice(0..5, 6, nil) == []
+      assert CollectionSlice.slice(0..5, 2, 2) == []
+      assert CollectionSlice.slice(0..5, -5, -1) == []
+    end
+
+    test "huge range is not materialized" do
+      assert CollectionSlice.slice(1..1_000_000_000_000, 5, 7) == 6..7
+      assert CollectionSlice.slice(1..1_000_000_000_000, -5, 2) == 1..2
+      assert CollectionSlice.slice(1..1_000_000_000_000, 5, nil) == 6..1_000_000_000_000
     end
 
     test "map yields key-value pairs as two-item lists" do

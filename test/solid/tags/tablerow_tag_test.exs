@@ -191,6 +191,31 @@ defmodule Solid.Tags.TablerowTagTest do
                  ~s(<tr class="row2"><td class="col1">3</td></tr>\n)
     end
 
+    test "huge range without cols is walked without building a list" do
+      template =
+        "{% tablerow i in (1..1000000000000) %}{{ i }}-{{ tablerowloop.length }}{% break %}{% endtablerow %}"
+
+      assert Solid.Helpers.render(template) ==
+               ~s(<tr class="row1">\n<td class="col1">1-1000000000000</td></tr>\n)
+    end
+
+    test "huge range with cols breaks in a later row" do
+      template =
+        "{% tablerow i in (1..1000000000000) cols: 2 %}{{ i }}{% if i == 3 %}{% break %}{% endif %}{% endtablerow %}"
+
+      assert Solid.Helpers.render(template) ==
+               ~s(<tr class="row1">\n<td class="col1">1</td><td class="col2">2</td></tr>\n) <>
+                 ~s(<tr class="row2"><td class="col1">3</td></tr>\n)
+    end
+
+    test "break on the last cell of a row closes the row once" do
+      template =
+        "{% tablerow i in (1..4) cols: 2 %}{{ i }}{% if i == 2 %}{% break %}{% endif %}{% endtablerow %}"
+
+      assert Solid.Helpers.render(template) ==
+               ~s(<tr class="row1">\n<td class="col1">1</td><td class="col2">2</td></tr>\n)
+    end
+
     test "cols of 0 or less puts every cell in one row" do
       template =
         "{% tablerow i in (1..3) cols: c %}{{ i }}-{{ tablerowloop.index }}-{{ tablerowloop.col_last }}{% endtablerow %}"

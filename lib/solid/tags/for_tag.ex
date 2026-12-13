@@ -160,10 +160,9 @@ defmodule Solid.Tags.ForTag do
       parent_forloop = context.iteration_vars["forloop"]
 
       try do
-        {result, context} =
-          enumerable
-          |> Enum.with_index(0)
-          |> Enum.reduce({[], context}, fn {v, index}, {acc_result, acc_context} ->
+        # The index is counted here so that a range is walked without building a list
+        {_index, result, context} =
+          Enum.reduce(enumerable, {0, [], context}, fn v, {index, acc_result, acc_context} ->
             acc_context =
               acc_context
               |> set_enumerable_value(enumerable_key, v)
@@ -171,13 +170,13 @@ defmodule Solid.Tags.ForTag do
 
             try do
               {result, acc_context} = Solid.render(tag.body, acc_context, options)
-              {[result | acc_result], acc_context}
+              {index + 1, [result | acc_result], acc_context}
             catch
               {:break_exp, result, context} ->
                 throw({:result, [result | acc_result], context})
 
               {:continue_exp, result, context} ->
-                {[result | acc_result], context}
+                {index + 1, [result | acc_result], context}
             end
           end)
 
@@ -272,7 +271,7 @@ defmodule Solid.Tags.ForTag do
         to = if limit, do: from + limit
         segment = CollectionSlice.slice(enumerable, from, to)
         # `offset: continue` resumes where this segment ends
-        next_offset = from + length(segment)
+        next_offset = from + Enum.count(segment)
         context = %{context | registers: Map.put(context.registers, for_name, next_offset)}
         {:ok, apply_reversed(segment, tag), context}
       end
@@ -314,12 +313,10 @@ defmodule Solid.Tags.ForTag do
       end
     end
 
-    defp apply_reversed(enumerable, tag) do
-      if tag.reversed do
-        Enum.reverse(enumerable)
-      else
-        enumerable
-      end
-    end
+    defp apply_reversed(%Range{first: first, last: last, step: step}, %{reversed: true}),
+      do: last..first//-step
+
+    defp apply_reversed(enumerable, %{reversed: true}), do: Enum.reverse(enumerable)
+    defp apply_reversed(enumerable, _tag), do: enumerable
   end
 end
