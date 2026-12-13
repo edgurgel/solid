@@ -350,6 +350,41 @@ defmodule Solid.Tags.ForTagTest do
       assert Solid.Helpers.render(template) == "1 2 "
     end
 
+    test "huge range without a limit is walked without building a list" do
+      template =
+        "{% for i in (1..1000000000000) %}{{ i }}-{{ forloop.length }}-{{ forloop.rindex }}{% break %}{% endfor %}"
+
+      assert Solid.Helpers.render(template) == "1-1000000000000-1000000000000"
+    end
+
+    test "huge range reversed starts at its end" do
+      template =
+        "{% for i in (1..1000000000000) reversed %}{{ i }}-{{ forloop.index }} {% if forloop.index == 2 %}{% break %}{% endif %}{% endfor %}"
+
+      assert Solid.Helpers.render(template) == "1000000000000-1 999999999999-2 "
+    end
+
+    test "huge range with offset: continue resumes after the last item" do
+      template =
+        "{% for i in (1..1000000000000) limit: 2 %}{{ i }} {% endfor %}" <>
+          "{% for i in (1..1000000000000) offset: continue %}{{ i }}-{{ forloop.length }}{% break %}{% endfor %}"
+
+      assert Solid.Helpers.render(template) == "1 2 3-999999999998"
+    end
+
+    test "range reversed with offset and limit" do
+      template = "{% for i in (1..10) reversed offset: 2 limit: 3 %}{{ i }} {% endfor %}"
+
+      assert Solid.Helpers.render(template) == "5 4 3 "
+    end
+
+    test "range sliced to nothing renders the else body" do
+      template =
+        "{% for i in (1..1000000000000) offset: 1000000000000 %}{{ i }}{% else %}none{% endfor %}"
+
+      assert Solid.Helpers.render(template) == "none"
+    end
+
     test "negative offset starts at the first item" do
       assert Solid.Helpers.render("{% for i in (0..3) offset: -2 %}{{ i }} {% endfor %}") ==
                "0 1 2 3 "

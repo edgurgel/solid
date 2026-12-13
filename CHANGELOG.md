@@ -1,3 +1,12 @@
+# Unreleased
+
+## Bug fixes
+
+* `for` and `tablerow` over a range no longer build a list of every item in the range. A huge
+  range, such as `{% for i in (1..1000000000000) %}{{ i }}{% break %}{% endfor %}`, renders
+  right away instead of running out of memory before the first iteration. `offset`, `limit`,
+  `reversed`, `forloop` and `tablerowloop` work out their values from the range's bounds
+
 # 1.5.2 (2026-12-13)
 
 ## Bug fixes
