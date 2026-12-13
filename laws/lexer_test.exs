@@ -6,7 +6,8 @@ defmodule Solid.Laws.LexerTest do
   alias Solid.{Lexer, ParserContext}
 
   # Probe: do the Lexer laws translate, and what blocks them? See LYNX.md "Lexer probe".
-  # Excluded by default (about 4 min, still failing):
+  # Excluded by default: it translates and terminates, but the proof is `sorry` because the
+  # law is false (float-literal overflow, LYNX.md blocker 3). Run it with:
   #   MIX_ENV=laws mix test laws/lexer_test.exs --include probe --timeout 600000
   @moduletag :probe
 
@@ -20,10 +21,10 @@ defmodule Solid.Laws.LexerTest do
   laws "lexer object totality", options: [maxHeartbeats: 4_000_000] do
     only_list_enumerables()
     no_error_formatting()
-    # The quoted-string branch recurses on the rest tokenize_string/3 returns, which
-    # Lean cannot see is shorter. The proof must show it returns (eq_def + induction
-    # on byte_size), per `mix help Lynx` "termination_suffix".
-    termination_suffix &Lexer.tokenize/4, ~LEAN"partial_fixpoint"
+    # tokenize/4 recurses on slices of the input it already matched. The prelude
+    # teaches Lean's decreasing_trivial that binary_part/3 never grows a binary, so
+    # the default sizeOf termination goes through.
+    prelude "lexer_prelude"
 
     law tokenize_object_total(text),
       requires: is_binary(text),

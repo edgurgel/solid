@@ -276,33 +276,39 @@ defmodule Solid.Lexer do
         tokenize(rest, line, column + 1, acc)
 
       # Single or double quotes
-      <<quote_char::binary-size(1), _rest::binary>> when quote_char in ["'", "\""] ->
-        with {:string, string_value, quotes, rest, end_line, end_column} <-
-               tokenize_string(text, line, column) do
-          acc = [{:string, build_loc(line, column), string_value, quotes} | acc]
-          tokenize(rest, end_line, end_column, acc)
+      <<quotes, after_quote::binary>> when quotes in [?', ?"] ->
+        case string_end(after_quote, quotes, line, column + 1, 0) do
+          {:ok, len, end_line, end_column} ->
+            value = binary_part(after_quote, 0, len)
+            rest = binary_part(after_quote, len + 1, byte_size(after_quote) - len - 1)
+            acc = [{:string, build_loc(line, column), value, quotes} | acc]
+            tokenize(rest, end_line, end_column, acc)
+
+          {:error, reason} ->
+            {:error, reason, text, build_loc(line, column)}
         end
 
       # Numbers
       <<"-", digit, after_digit::binary>> when digit in ?0..?9 ->
         {type, len} = number_end(after_digit, 2)
         number = binary_part(text, 0, len)
-        rest = binary_part(text, len, byte_size(text) - len)
+        rest = binary_part(after_digit, len - 2, byte_size(after_digit) - len + 2)
         acc = [number_token(type, build_loc(line, column), number) | acc]
         tokenize(rest, line, column + len, acc)
 
       <<digit, after_digit::binary>> when digit in ?0..?9 ->
         {type, len} = number_end(after_digit, 1)
         number = binary_part(text, 0, len)
-        rest = binary_part(text, len, byte_size(text) - len)
+        rest = binary_part(after_digit, len - 1, byte_size(after_digit) - len + 1)
         acc = [number_token(type, build_loc(line, column), number) | acc]
         tokenize(rest, line, column + len, acc)
 
       # Identifiers (special case for contains)
-      <<letter, _::binary>> when letter in ?a..?z or letter in ?A..?Z or letter == ?_ ->
-        len = identifier_end(text, 0)
+      <<letter, after_letter::binary>>
+      when letter in ?a..?z or letter in ?A..?Z or letter == ?_ ->
+        len = identifier_end(after_letter, 1)
         identifier = binary_part(text, 0, len)
-        rest = binary_part(text, len, byte_size(text) - len)
+        rest = binary_part(after_letter, len - 1, byte_size(after_letter) - len + 1)
 
         identifier_or_contains =
           case identifier do

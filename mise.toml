@@ -1,0 +1,4 @@
+# Lynx (laws/) needs Elixir 1.18+; its CI runs Elixir 1.20 on OTP 29
+[tools]
+erlang = "29.2"
+elixir = "1.20.5-otp-29"
