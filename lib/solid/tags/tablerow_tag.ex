@@ -39,8 +39,6 @@ defmodule Solid.Tags.TablerowTag do
   alias Solid.{Argument, Parser, Variable}
   alias Solid.Tags.CollectionSlice
 
-  import Solid.NumberHelper, only: [to_integer: 1]
-
   @typep parameter :: :limit | :offset | :cols
 
   @type t :: %__MODULE__{
@@ -126,9 +124,9 @@ defmodule Solid.Tags.TablerowTag do
   defimpl Solid.Renderable do
     def render(tag, context, options) do
       with {:ok, enumerable, context} <- enumerable(tag.enumerable, context, options),
-           {:ok, enumerable, length, context} <-
+           {:ok, enumerable, length, cols, context} <-
              apply_parameters(enumerable, tag, context, options) do
-        render_table_row(enumerable, length, tag, context, options)
+        render_table_row(enumerable, length, cols, tag, context, options)
       else
         # nil and false render nothing at all, not even an empty row
         {:skip, context} ->
@@ -146,13 +144,12 @@ defmodule Solid.Tags.TablerowTag do
       %{acc_context | iteration_vars: iteration_vars}
     end
 
-    defp render_table_row([], _length, _tag, context, _options) do
+    defp render_table_row([], _length, _cols, _tag, context, _options) do
       {~s(<tr class="row1">\n</tr>\n), context}
     end
 
-    defp render_table_row(enumerable, length, tag, context, options) do
+    defp render_table_row(enumerable, length, cols, tag, context, options) do
       enumerable_key = tag.variable.identifier
-      {:ok, cols, context} = cols(length, tag, context, options)
       # With cols of 0 or less every cell goes in one row, and no cell is the last column
       row_size = if cols > 0, do: cols, else: length
 
@@ -260,52 +257,43 @@ defmodule Solid.Tags.TablerowTag do
     end
 
     defp apply_parameters(enumerable, tag, context, options) do
-      with {:ok, from, context} <- offset(tag, context, options),
-           {:ok, limit, context} <- limit(tag, context, options) do
+      with {:ok, from, context} <- integer_parameter(tag, :offset, 0, context, options),
+           {:ok, limit, context} <- integer_parameter(tag, :limit, nil, context, options) do
         to = if limit, do: from + limit
         segment = CollectionSlice.slice(enumerable, from, to)
         # tablerowloop.length and the default cols count the segment, not the collection
-        {:ok, segment, Enum.count(segment), context}
-      end
-    end
+        length = Enum.count(segment)
 
-    defp offset(tag, context, options) do
-      if argument = tag.parameters[:offset] do
-        {:ok, offset, context} = Argument.get(argument, context, [], options)
-
-        case to_integer(offset) do
-          {:ok, offset} -> {:ok, offset, context}
-          {:error, _message} -> {:ok, 0, context}
+        with {:ok, cols, context} <- integer_parameter(tag, :cols, length, context, options) do
+          {:ok, segment, length, cols, context}
         end
-      else
-        {:ok, 0, context}
       end
     end
 
-    defp limit(tag, context, options) do
-      if argument = tag.parameters[:limit] do
-        {:ok, limit, context} = Argument.get(argument, context, [], options)
+    defp integer_parameter(tag, name, default, context, options) do
+      if argument = tag.parameters[name] do
+        {:ok, value, context} = Argument.get(argument, context, [], options)
 
-        case to_integer(limit) do
-          {:ok, limit} -> {:ok, limit, context}
+        case to_integer(value) do
+          {:ok, integer} -> {:ok, integer, context}
           {:error, message} -> {:error, message, context}
         end
       else
-        {:ok, nil, context}
+        {:ok, default, context}
       end
     end
 
-    defp cols(length, tag, context, options) do
-      if argument = tag.parameters[:cols] do
-        {:ok, cols, context} = Argument.get(argument, context, [], options)
+    # nil and text without leading digits are 0, floats are truncated
+    defp to_integer(nil), do: {:ok, 0}
+    defp to_integer(float) when is_float(float), do: {:ok, trunc(float)}
 
-        case to_integer(cols) do
-          {:ok, cols} -> {:ok, cols, context}
-          {:error, _message} -> {:ok, length, context}
-        end
-      else
-        {:ok, length, context}
+    defp to_integer(string) when is_binary(string) do
+      case Integer.parse(string) do
+        {integer, _rest} -> {:ok, integer}
+        :error -> {:ok, 0}
       end
     end
+
+    defp to_integer(value), do: Solid.NumberHelper.to_integer(value)
   end
 end

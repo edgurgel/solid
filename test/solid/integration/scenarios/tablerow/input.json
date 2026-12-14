@@ -24,5 +24,8 @@
   "var_hash": { "a": 1, "b": 2 },
   "var_list_negative": [-1],
   "var_list_code_point": [50],
-  "var_list_text": ["2"]
+  "var_list_text": ["2"],
+  "var_text": "abc",
+  "var_text_digits": "2abc",
+  "var_float_negative": -1.5
 }
