@@ -169,13 +169,13 @@ defmodule Solid.Tags.TablerowTag do
             {acc, context} =
               try do
                 {content, context} = Solid.render(tag.body, context, options)
-                {[~s(<td class="col#{col}">#{content}</td>) | acc], context}
+                {[cell(col, content) | acc], context}
               catch
                 {:break_exp, result, context} ->
-                  throw({:result, [~s(<td class="col#{col}">#{result}</td>) | acc], context})
+                  throw({:result, [cell(col, result) | acc], context})
 
                 {:continue_exp, result, context} ->
-                  {[~s(<td class="col#{col}">#{result}</td>) | acc], context}
+                  {[cell(col, result) | acc], context}
               end
 
             acc = if col == row_size, do: ["</tr>\n" | acc], else: acc
@@ -190,6 +190,10 @@ defmodule Solid.Tags.TablerowTag do
           {Enum.reverse(["</tr>\n" | result]), context}
       end
     end
+
+    # The content stays iodata: interpolating it would require valid UTF-8, and would copy
+    # everything rendered inside the cell, nested tablerows included, at each level
+    defp cell(col, content), do: [~s(<td class="col#{col}">), content, "</td>"]
 
     defp open_row(1), do: ~s(<tr class="row1">\n)
     defp open_row(row), do: ~s(<tr class="row#{row}">)
