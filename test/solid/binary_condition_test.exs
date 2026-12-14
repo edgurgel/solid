@@ -141,6 +141,25 @@ defmodule Solid.BinaryConditionTest do
       assert eval({%{}, :contains, "foo"}) == {:ok, false}
     end
 
+    test "maps are equal by value and have no order" do
+      map = %{"a" => 1, "b" => [1, 2]}
+
+      assert eval({map, :==, %{"b" => [1, 2], "a" => 1}}) == {:ok, true}
+      assert eval({map, :==, %{"a" => 1.0, "b" => [1.0, 2]}}) == {:ok, true}
+      assert eval({map, :==, %{"a" => 2}}) == {:ok, false}
+      assert eval({map, :!=, map}) == {:ok, false}
+      assert eval({map, :!=, 1}) == {:ok, true}
+      assert eval({1, :<>, map}) == {:ok, true}
+      assert eval({[1, map], :contains, map}) == {:ok, true}
+      assert eval({[1, map], :contains, %{"a" => 2}}) == {:ok, false}
+
+      for op <- [:<, :<=, :>, :>=] do
+        assert eval({map, op, map}) == {:ok, false}
+        assert eval({map, op, 1}) == {:ok, false}
+        assert eval({1, op, map}) == {:ok, false}
+      end
+    end
+
     test "number and string" do
       assert eval({1, :<, "jose"}) == {:error, "comparison of Integer with String failed"}
       assert eval({"jose", :<, 1}) == {:error, "comparison of String with 1 failed"}
