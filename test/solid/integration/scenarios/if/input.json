@@ -34,5 +34,8 @@
   "one" : 1,
   "array_with_false" : [1, 2, 3, false],
   "array_with_nil" : [1, 2, null],
-  "hash_foo" : { "foo" : "bar" }
+  "hash_foo" : { "foo" : "bar" },
+  "hash_foo_float" : { "foo" : "bar", "n" : 1.0 },
+  "hash_foo_int" : { "n" : 1, "foo" : "bar" },
+  "array_with_hash" : [1, { "foo" : "bar" }]
 }

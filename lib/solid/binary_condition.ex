@@ -94,8 +94,10 @@ defmodule Solid.BinaryCondition do
   # a list as `[1, 2]` and a hash as `{"a"=>1}`
   def eval({v1, :contains, v2}) when is_binary(v1), do: {:ok, String.contains?(v1, to_text(v2))}
 
-  def eval({v1, _, v2})
-      when (is_map(v1) or is_map(v2)) and not is_struct(v1) and not is_struct(v2),
+  # A hash has no order. `==`, `!=` and `contains` still compare it by value below
+  def eval({v1, op, v2})
+      when op in @relational_operators and (is_map(v1) or is_map(v2)) and not is_struct(v1) and
+             not is_struct(v2),
       do: {:ok, false}
 
   def eval({v1, :contains, v2}) when is_list(v1), do: {:ok, v2 in v1}
