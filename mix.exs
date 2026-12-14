@@ -28,7 +28,7 @@ defmodule Solid.MixProject do
   # Run "mix help deps" to learn about dependencies.
   defp deps do
     [
-      {:decimal, "~> 3.0"},
+      {:decimal, "~> 3.0 and >= 3.2.1"},
       {:date_time_parser, "~> 1.2"},
       {:benchee, "~> 1.3", only: :dev},
       {:dialyxir, "~> 1.0", only: :dev, runtime: false},

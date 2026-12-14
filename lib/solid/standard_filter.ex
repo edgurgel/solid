@@ -322,12 +322,7 @@ defmodule Solid.StandardFilter do
   """
   @spec divided_by(term, term) :: number
   def divided_by(input, operand) do
-    apply_operation(input, operand, &Integer.floor_div/2, fn input, operand ->
-      # Float division by zero results in Infinity, -Infinity or NaN
-      Decimal.Context.with(%{Decimal.Context.get() | traps: []}, fn ->
-        Decimal.div(input, operand)
-      end)
-    end)
+    apply_operation(input, operand, &Integer.floor_div/2, untrapped(&Decimal.div/2))
   rescue
     ArithmeticError ->
       raise %Solid.ArgumentError{message: "divided by 0"}
@@ -599,7 +594,7 @@ defmodule Solid.StandardFilter do
   """
   @spec minus(term, term) :: number
   def minus(input, number) do
-    apply_operation(input, number, &Kernel.-/2, &Decimal.sub/2)
+    apply_operation(input, number, &Kernel.-/2, untrapped(&Decimal.sub/2))
   end
 
   @doc """
@@ -620,16 +615,23 @@ defmodule Solid.StandardFilter do
       raise %Solid.ArgumentError{message: "divided by 0"}
     end
 
-    # The result takes the sign of the divisor, and a zero result is never -0.0
-    apply_operation(dividend, divisor, &Integer.mod/2, fn dividend, divisor ->
-      result = Decimal.rem(dividend, divisor)
+    apply_operation(dividend, divisor, &Integer.mod/2, &decimal_mod/2)
+  end
 
-      cond do
-        Decimal.equal?(result, 0) -> %{result | sign: 1}
-        result.sign == divisor.sign -> result
-        true -> Decimal.add(result, divisor)
-      end
-    end)
+  # Infinity has no remainder, so it gives NaN instead of raising. A number
+  # over ±Infinity is returned unchanged, without taking the divisor's sign
+  defp decimal_mod(%Decimal{coef: :inf}, _divisor), do: %Decimal{coef: :NaN}
+  defp decimal_mod(dividend, %Decimal{coef: :inf}), do: dividend
+
+  # The result takes the sign of the divisor, and a zero result is never -0.0
+  defp decimal_mod(dividend, divisor) do
+    result = Decimal.rem(dividend, divisor)
+
+    cond do
+      Decimal.equal?(result, 0) -> %{result | sign: 1}
+      result.sign == divisor.sign -> result
+      true -> Decimal.add(result, divisor)
+    end
   end
 
   @doc """
@@ -650,7 +652,7 @@ defmodule Solid.StandardFilter do
   """
   @spec plus(term, term) :: number
   def plus(input, number) do
-    apply_operation(input, number, &Kernel.+/2, &Decimal.add/2)
+    apply_operation(input, number, &Kernel.+/2, untrapped(&Decimal.add/2))
   end
 
   @doc """
@@ -1176,7 +1178,17 @@ defmodule Solid.StandardFilter do
   """
   @spec times(term, term) :: number
   def times(input, operand) do
-    apply_operation(input, operand, &Kernel.*/2, &Decimal.mult/2)
+    apply_operation(input, operand, &Kernel.*/2, untrapped(&Decimal.mult/2))
+  end
+
+  # As with floats, an invalid operation such as Infinity - Infinity or
+  # 0 * Infinity gives NaN, and a division by zero gives ±Infinity or NaN
+  defp untrapped(decimal_fun) do
+    fn input, operand ->
+      Decimal.Context.with(%{Decimal.Context.get() | traps: []}, fn ->
+        decimal_fun.(input, operand)
+      end)
+    end
   end
 
   # Integers are operated on directly so big integers keep their precision
