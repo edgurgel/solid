@@ -164,6 +164,20 @@ defmodule Solid.BinaryConditionTest do
       assert eval({decimal, :<=, 19}) == {:ok, false}
     end
 
+    test "NaN is unordered and equals nothing" do
+      nan = %Decimal{coef: :NaN}
+      inf = %Decimal{coef: :inf}
+
+      for {v1, v2} <- [{nan, nan}, {nan, 1}, {1.5, nan}, {nan, inf}, {inf, nan}],
+          op <- [:==, :<, :<=, :>, :>=] do
+        assert eval({v1, op, v2}) == {:ok, false}
+      end
+
+      assert eval({nan, :!=, nan}) == {:ok, true}
+      assert eval({nan, :<>, nan}) == {:ok, true}
+      assert eval({1, :!=, nan}) == {:ok, true}
+    end
+
     test "decimals against strings and nil" do
       decimal = Decimal.new("19.9")
 

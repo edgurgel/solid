@@ -149,6 +149,12 @@ defmodule Solid.Tags.CaseTag do
       Solid.BinaryCondition.eval({value, :==, literal}) == {:ok, true}
     end
 
+    # A decimal matches by value, as with `==`: NaN matches nothing, itself included
+    defp when_matches?(value, when_value)
+         when is_struct(value, Decimal) or is_struct(when_value, Decimal) do
+      Solid.BinaryCondition.eval({value, :==, when_value}) == {:ok, true}
+    end
+
     defp when_matches?(value, when_value), do: value == when_value
   end
 end

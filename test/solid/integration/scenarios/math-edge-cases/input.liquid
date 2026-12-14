@@ -149,4 +149,16 @@
 ## infinity_modulo
 {% assign inf = 1 | divided_by: 0.0 %}{% assign ninf = -1 | divided_by: 0.0 %}{% assign nan = 0 | divided_by: 0.0 %}{{ inf | modulo: inf }}|{{ inf | modulo: ninf }}|{{ inf | modulo: 2 }}|{{ ninf | modulo: 2.5 }}|{{ 2 | modulo: inf }}|{{ -2 | modulo: inf }}|{{ 2 | modulo: ninf }}|{{ -2.5 | modulo: ninf }}|{{ 0 | modulo: inf }}|{{ -0.0 | modulo: inf }}|{{ "3.5" | modulo: inf }}|{{ nan | modulo: 2 }}|{{ 2 | modulo: nan }}|{{ nan | modulo: inf }}|{{ inf | modulo: 0 }}|after
 
+## nan_compare
+{% assign inf = 1 | divided_by: 0.0 %}{% assign ninf = -1 | divided_by: 0.0 %}{% assign nan = 0 | divided_by: 0.0 %}{% if nan > 1 %}y{% else %}n{% endif %}{% if nan < 1 %}y{% else %}n{% endif %}{% if nan >= 1 %}y{% else %}n{% endif %}{% if nan <= 1 %}y{% else %}n{% endif %}{% if 1 > nan %}y{% else %}n{% endif %}{% if 1.5 < nan %}y{% else %}n{% endif %}|{% if nan == nan %}y{% else %}n{% endif %}{% if nan != nan %}y{% else %}n{% endif %}{% if nan <> nan %}y{% else %}n{% endif %}{% if nan >= nan %}y{% else %}n{% endif %}|{% if nan == 1 %}y{% else %}n{% endif %}{% if 1.0 != nan %}y{% else %}n{% endif %}|{% if nan > inf %}y{% else %}n{% endif %}{% if ninf < nan %}y{% else %}n{% endif %}{% if nan == inf %}y{% else %}n{% endif %}{% if inf != nan %}y{% else %}n{% endif %}|{% unless nan > 1 %}y{% endunless %}
+
+## nan_case
+{% assign nan = 0 | divided_by: 0.0 %}{% case nan %}{% when nan %}nan{% when 0 %}zero{% else %}none{% endcase %}
+
+## decimal_case
+{% assign d = "1.50" | to_decimal %}{% case d %}{% when "1.5" %}string{% when 1.5 %}float{% else %}none{% endcase %}|{% case 2 %}{% when d %}d{% else %}none{% endcase %}|{% assign two = "2" | to_decimal %}{% case 2 %}{% when two %}two{% else %}none{% endcase %}
+
+## nan_at_least_at_most
+{% assign inf = 1 | divided_by: 0.0 %}{% assign ninf = -1 | divided_by: 0.0 %}{% assign nan = 0 | divided_by: 0.0 %}{{ nan | at_least: 1 }}|{{ 1 | at_least: nan }}|{{ 1.5 | at_least: nan }}|{{ nan | at_least: nan }}|{{ nan | at_least: inf }}|{{ nan | at_most: 1 }}|{{ 1 | at_most: nan }}|{{ 1.5 | at_most: nan }}|{{ nan | at_most: ninf }}
+
 ## end

@@ -149,6 +149,10 @@ defmodule Solid.BinaryCondition do
 
   defp to_text(value), do: to_string(value)
 
+  # NaN has no order and equals nothing, itself included: only `!=` and `<>` are true
+  defp compare_decimals(%Decimal{coef: :NaN}, op, _v2), do: {:ok, op in @not_equal_operators}
+  defp compare_decimals(_v1, op, %Decimal{coef: :NaN}), do: {:ok, op in @not_equal_operators}
+
   defp compare_decimals(v1, op, v2) do
     order = Decimal.compare(to_decimal(v1), to_decimal(v2))
 

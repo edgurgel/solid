@@ -124,7 +124,7 @@ defmodule Solid.StandardFilter do
     decimal_input = to_decimal(input)
     decimal_minimum = to_decimal(minimum)
 
-    if Decimal.compare(decimal_input, decimal_minimum) == :lt do
+    if compare_decimals(decimal_input, decimal_minimum) == :lt do
       if original_float?(minimum) do
         decimal_to_float(decimal_minimum)
       else
@@ -154,7 +154,7 @@ defmodule Solid.StandardFilter do
     decimal_input = to_decimal(input)
     decimal_maximum = to_decimal(maximum)
 
-    if Decimal.compare(decimal_input, decimal_maximum) == :gt do
+    if compare_decimals(decimal_input, decimal_maximum) == :gt do
       if original_float?(maximum) do
         decimal_to_float(decimal_maximum)
       else
@@ -1776,6 +1776,11 @@ defmodule Solid.StandardFilter do
       decimal_to_float(value)
     end
   end
+
+  # NaN has no order with any number, itself included
+  defp compare_decimals(%Decimal{coef: :NaN}, _decimal), do: :unordered
+  defp compare_decimals(_decimal, %Decimal{coef: :NaN}), do: :unordered
+  defp compare_decimals(decimal1, decimal2), do: Decimal.compare(decimal1, decimal2)
 
   defp original_float?(input) when is_float(input), do: true
   defp original_float?(%Decimal{}), do: true

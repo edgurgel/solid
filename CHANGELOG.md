@@ -21,6 +21,13 @@
   `{{ inf | modulo: inf }}`. These render `NaN`, as in Liquid. `modulo` also gives `NaN` for
   Infinity over a number (`{{ inf | modulo: 2 }}` rendered `0.0`), and returns a number over
   ±Infinity unchanged (`{{ -2 | modulo: inf }}` rendered `Infinity` and now renders `-2.0`)
+* Comparing NaN, such as `{% if nan > 1 %}`, `{% if nan == nan %}` or `{{ nan | at_least: 1 }}`,
+  no longer raises `Decimal.Error`. NaN has no order and equals nothing, itself included: `==`,
+  `<`, `<=`, `>` and `>=` are false, and `!=` and `<>` are true. With NaN on either side,
+  `at_least` and `at_most` return the input unchanged, so `{{ nan | at_least: 1 }}` renders `NaN`
+  and `{{ 1 | at_least: nan }}` renders `1`
+* `case` compares decimals by value, as `==` does. `{% case nan %}{% when nan %}` no longer
+  matches, and a decimal `1.50` now matches `{% when 1.5 %}`
 
 # 1.5.2 (2026-12-13)
 
