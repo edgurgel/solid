@@ -10,6 +10,12 @@
   raises `ArgumentError` while parsing. It renders `Infinity` (or `-Infinity`), as in Liquid
   Ruby. The limit is 2^1024 − 2^970, about 1.7976931348623158e308. A literal at or above it
   becomes `Infinity`. A smaller literal rounds to the largest float
+* `tablerow` with a list, map or boolean as `offset` or `cols`, such as
+  `{% tablerow i in (1..3) cols: v %}` with `v` = `[2]`, renders
+  `Liquid error (line N): invalid integer`, as it already did for `limit`. It used to ignore the
+  value. `offset`, `limit` and `cols` read `nil` and text without leading digits (`"abc"`) as 0,
+  text up to its first non-digit (`"2abc"` is 2), and truncate floats. A `nil` or `"abc"`
+  `limit` used to render `invalid integer`. `cols` is now read for an empty collection too
 
 # 1.5.2 (2026-12-13)
 
