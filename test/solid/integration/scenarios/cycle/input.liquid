@@ -33,3 +33,7 @@
 {% cycle var1: "one", "two", "three" %}
 blank and empty in a cycle read as '':
 [{% cycle empty, 'a' %}{% cycle '', 'a' %}{% cycle blank, 'a' %}{% cycle empty, 'a' %}]
+a range in an unnamed cycle; tags with the same range share state, even with variable bounds:
+[{% cycle (1..2), 1 %}|{% cycle (1..2), 1 %}|{% cycle (1..2), 1 %}]
+[{% cycle (a..b), 1 %}|{% cycle (a..b), 1 %}|{% cycle (a..c), 1 %}]
+[{% cycle (1..2) %}|{% cycle "1..2", 1 %}|{% cycle "1..2", 1 %}]

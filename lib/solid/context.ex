@@ -87,6 +87,12 @@ defmodule Solid.Context do
     "v:#{inspect(variable)}-" <> cycle_slug(variable.accesses)
   end
 
+  # Unlike a plain variable, a range is keyed on its text alone: two tags that both cycle
+  # over `(a..b)` share their state
+  defp cycle_slug(%Solid.Range{start: start, finish: finish}) do
+    "r:" <> range_bound_slug(start) <> ".." <> range_bound_slug(finish)
+  end
+
   defp cycle_slug(%AccessLiteral{value: value}), do: "al:#{value}"
   defp cycle_slug(%AccessVariable{variable: variable}), do: "av:#{variable}"
 
@@ -95,6 +101,9 @@ defmodule Solid.Context do
     |> Enum.map(&cycle_slug/1)
     |> Enum.join(",")
   end
+
+  defp range_bound_slug(%Variable{original_name: name}), do: "v:" <> name
+  defp range_bound_slug(literal), do: cycle_slug(literal)
 
   @doc """
   Find the current value that `cycle` must return
