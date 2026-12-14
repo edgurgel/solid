@@ -191,3 +191,7 @@ Offset and limit
 [{% tablerow i in (1..5) offset: var_hash limit: var_true %}{{ i }}{% endtablerow %}]
 [{% tablerow true in (1..3) cols: 2 %}{{ true }}:{{ tablerowloop.index }}{% endtablerow %}]
 [{% tablerow nil in (1..2) %}{{ nil }}:{{ tablerowloop.index }}{% endtablerow %}]
+a cell keeps bytes that are not valid UTF-8:
+[{% tablerow i in (1..1) %}{{ "/w==" | base64_decode }}{% endtablerow %}]
+[{% tablerow i in (1..2) %}{{ "/w==" | base64_decode }}{% break %}{% endtablerow %}]
+[{% tablerow i in (1..2) %}{{ "/w==" | base64_decode }}{% continue %}{% endtablerow %}]

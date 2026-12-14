@@ -32,6 +32,9 @@
   `FunctionClauseError`. The range renders as text (`1..2`). Tags with the same range share
   their state, even when its bounds are variables: with `a` = 1 and `b` = 3, two
   `{% cycle (a..b), 1 %}` tags render `1..3` and then `1`, as in Liquid
+* `tablerow` no longer raises `UnicodeConversionError` when a cell holds bytes that are not
+  valid UTF-8, such as `{% tablerow i in (1..1) %}{{ "/w==" | base64_decode }}{% endtablerow %}`.
+  The bytes are kept as they are, as in `for` and in Liquid.
 
 # 1.5.2 (2026-12-13)
 

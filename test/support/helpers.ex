@@ -5,8 +5,8 @@ defmodule Solid.Helpers do
         template
         |> Solid.render(hash, options)
         |> case do
-          {:error, errors, result} -> {:error, errors, to_string(result)}
-          {:ok, result, _errors} -> to_string(result)
+          {:error, errors, result} -> {:error, errors, IO.iodata_to_binary(result)}
+          {:ok, result, _errors} -> IO.iodata_to_binary(result)
         end
 
       {:error, error} ->
@@ -25,8 +25,8 @@ defmodule Solid.Helpers do
         |> Solid.render(hash, options)
         |> case do
           # Print whatever we got as result discarding errors
-          {:error, _errors, result} -> to_string(result)
-          {:ok, result, _errors} -> to_string(result)
+          {:error, _errors, result} -> IO.iodata_to_binary(result)
+          {:ok, result, _errors} -> IO.iodata_to_binary(result)
         end
 
       {:error, error} ->

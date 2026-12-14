@@ -216,6 +216,13 @@ defmodule Solid.Tags.TablerowTagTest do
                ~s(<tr class="row1">\n<td class="col1">1</td><td class="col2">2</td></tr>\n)
     end
 
+    test "a cell keeps bytes that are not valid UTF-8" do
+      template = "{% tablerow i in list %}{{ i }}{% endtablerow %}"
+
+      assert Solid.Helpers.render(template, %{"list" => [<<0xFF>>]}) ==
+               ~s(<tr class="row1">\n<td class="col1">) <> <<0xFF>> <> "</td></tr>\n"
+    end
+
     test "cols of 0 or less puts every cell in one row" do
       template =
         "{% tablerow i in (1..3) cols: c %}{{ i }}-{{ tablerowloop.index }}-{{ tablerowloop.col_last }}{% endtablerow %}"
