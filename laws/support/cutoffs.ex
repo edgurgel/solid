@@ -56,7 +56,6 @@ defmodule Solid.Laws.Cutoffs do
     quote do
       cutoff &ArgumentError.exception/1
       cutoff &Kernel.inspect/1
-      cutoff &:elixir_erl_pass.no_parens_remote/2
     end
   end
 end

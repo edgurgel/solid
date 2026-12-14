@@ -16,7 +16,7 @@ Working notes for proving properties of Solid with [Lynx](https://github.com/jos
 | first and last 🆕 | `first(reverse(list)) === last(List.flatten(list))` | ✅ proven, statement awaits review |
 | concat 🆕 | `concat(nil, list) === list` (any `is_list`, improper too) | ✅ proven, statement awaits review |
 | concat 🆕 | `size(concat(left, right)) === length(List.flatten(left)) + length(right)` | ✅ proven, statement awaits review |
-| lexer object totality (`laws/lexer_test.exs`, tag `:probe`) | `tokenize_object("{{" <> text)` returns `{:ok, …}` or `{:error, …}` for every binary | ❌ **false**: a 400-digit float literal raises. See **Lexer probe** |
+| lexer object totality (`laws/lexer_test.exs`, tag `:probe`) | `tokenize_object("{{" <> text)` returns `{:ok, …}` or `{:error, …}` for every binary | ⏳ translates and terminates, proof open (`sorry`). Likely true since the float fix (#260). See **Lexer probe** |
 
 🆕 = statement written by an agent on 2026-12-13. Each needs a human to approve its wording (ground
 rule 1).
@@ -27,7 +27,7 @@ of it except the `sorry`. What's left is proof work only.
 ## Ground rules
 
 - **Humans own the statements, agents own the proofs.** Don't weaken `requires:` or change
-  `expects:` to make a proof go through. If a law looks false, show a concrete counterexample
+  `ensures:` to make a proof go through. If a law looks false, show a concrete counterexample
   (`MIX_ENV=laws mix run -e ...`) in the Log and stop.
 - **Proofs may not use `sorry` or new axioms.** Lynx rejects them.
 - **Every `cutoff` must be unreachable for the law's inputs.** Add a comment saying why. A
@@ -35,21 +35,24 @@ of it except the `sorry`. What's left is proof work only.
 - **Don't edit `lib/` to make a proof easier.** Propose the change in the Log instead (example:
   the Lexer refactor under Backlog).
 - **Avoid Decimal for now.** Every numeric filter goes through `Decimal`, whose context lives in
-  the process dictionary. That makes those laws *sequential*, which is much harder.
+  the process dictionary. That makes those laws *sequential*, which is much harder. Decimal
+  3.2.1 proves its own laws with Lynx, in its GitHub repo under `laws/` (not in the Hex
+  package). Read those first when numeric filters come up.
 - **No git commits or pushes.** The user does that.
 
 ## Setup
 
 - Toolchain: `mise.toml` pins Erlang 29.2 and Elixir 1.20.5-otp-29 (Lynx needs Elixir 1.18+;
   its CI runs 1.20 on OTP 29). `lean-toolchain` pins Lean 4.36.0, which `elan` installs.
-- `{:lynx, "~> 0.2", only: :laws}`. Laws run in their own `:laws` Mix env. Solid's `:test` env
+- `{:lynx, "~> 0.3", only: :laws}`. Laws run in their own `:laws` Mix env. Solid's `:test` env
   turns off protocol consolidation (`test/solid/matcher_test.exs` defines impls at runtime), and
   Lynx can't translate unconsolidated protocols. A `cutoff` can't route around this, because Lynx
   loads the module before it checks cutoffs.
 - Layout:
   - `laws/*_test.exs`: law groups (`use Lynx.Case`)
   - `laws/support/cutoffs.ex`: shared cutoff macros (`only_list_enumerables/0`,
-    `no_error_formatting/0`)
+    `no_error_formatting/0`). `:elixir_erl_pass.no_parens_remote/2` is built into Lean since
+    0.3.0, so it can no longer be cut off.
   - `laws/postlude/<group>/`: Lean lemmas about translated code, one directory per group
     (`postlude "postlude/<group>"`). Lynx allows only one postlude directory per group, so
     shared lemmas live in `laws/postlude/shared/` and each group's directory symlinks them.
@@ -153,18 +156,18 @@ lemmas to the group's postlude and the tactic block into `proof:`.
 - **Regex is unsupported (`:re`).** On OTP 28+, `~r` compiles to an inline `:re.import/1` call,
   so cut off that as well as `Regex.*`. Embedded regex literals also need
   `options: [maxRecDepth: 100_000]`.
-- **Unsupported BIFs seen so far (Lynx 0.2.0 from Hex):**
+- **Unsupported BIFs seen so far (Lynx 0.2.0 from Hex, not rechecked on 0.3.0):**
   - `:erlang.split_binary/2` (`Integer.parse`)
-  - `:erlang.list_to_bitstring/1` (some `String` functions). Modeled on Lynx `main` since
-    upstream #31, after 0.2.0.
+  - `:erlang.list_to_bitstring/1` (some `String` functions). Modeled since 0.3.0, so the
+    `String.first/1` and `String.last/1` cutoffs may no longer be needed.
   - the `:unicode` module's NIFs (e.g. `characters_to_binary`, behind `String.Chars.List`). Not
     modeled on `main` either (checked 2026-12-12 at `fc77a1e`), and no issue or PR is open
     upstream.
 
   Find a cutoff, or file an issue upstream (the user files GitHub issues).
-- **Lynx `main` is well ahead of 0.2.0** (released 2026-11-28; 100+ commits since, more BIFs
-  modeled). Depending on `github: "josevalim/lynx"` would unlock more, but proofs then track a
-  moving target. That's the user's call.
+- **Maps bind each key once since 0.3.0.** `maps:put/3` is `Term.mapPut`: it replaces a bound
+  key in place and appends a new key after every entry. `Uniq.lean` models the seen set in that
+  order (`seen ++ [x]`).
 - **Cyclic module calls are rejected, permanently.** Upstream #51 closed as a design choice:
   cycles "should be fixed in the library". Examples here: `String.Chars` impls in Solid that call
   each other, `String.Chars.Decimal` → `Decimal` → `String.Chars`, and `Parser` ↔ tag modules.
@@ -194,8 +197,8 @@ Roughly easiest first. Each needs its statement reviewed by a human before the p
    - `join` is blocked: `to_str` reaches the `String.Chars` impls and their Decimal cycle.
 3. **Totality for the crash classes found by fuzzing** (`FUZZ_FINDINGS.md` on the fuzz branch).
    Example: `compact/2` and `map/2` with a property never raise for lists of maps.
-4. **Lexer**: see **Lexer probe** below. Its totality law is false as stated, so it needs a human
-   decision first.
+4. **Lexer**: see **Lexer probe** below. The float-overflow crash is fixed (#260), so the
+   totality law is ready for proof work.
 
 Out of reach for now:
 - Decimal-based numeric filters (sequential level).
@@ -268,7 +271,8 @@ Lean also proved termination on its own for every recursive helper except one: `
      timed out at `lexer.ex:243`. That was after 220 s at `maxHeartbeats: 4_000_000`, 20× the
      default.
    - The translated `tokenize/4` is 576 lines of Lean, out of 1,232 for the whole Lexer.
-3. ❌ **The law is false.** `String.to_float/1` raises on literals that overflow a double:
+3. ✅ **The law was false: fixed on main by #260 (2026-12-13).** `String.to_float/1` raised on
+   literals that overflow a double:
 
    ```elixir
    Solid.parse("{{ " <> String.duplicate("9", 400) <> ".0 }}")
@@ -283,6 +287,15 @@ Lean also proved termination on its own for every recursive helper except one: `
 
    Integers are fine, since bignums never overflow.
 
+   **The fix:** `number_token/3` now calls `to_float/1`, which rescues the `ArgumentError` and
+   returns `%Decimal{coef: :inf}` with the literal's sign, as Liquid Ruby renders `Infinity`.
+   The counterexample now parses, and the negative one renders `-Infinity`. Two changes in the
+   probe follow from it:
+   - It no longer uses `no_error_formatting()`. That cuts off `ArgumentError.exception/1`, which
+     the rescue now reaches.
+   - It cuts off `IO.warn/1`. `String.starts_with?/2` warns only on an empty prefix, and the
+     lexer always passes `"-"`. Without the cutoff, Lynx rejects the `IO` ↔ `Enum` cycle.
+
    Once the law is true, the proof is induction over `tokenize/4`'s about 13 branches. It's
    the same shape as `size_is_length` but much bigger. `tokenize_for_liquid_tag/4` (tags) is a
    near-copy with the same issues.
@@ -294,7 +307,7 @@ cycles through `String.Chars` won't be supported (upstream #51).
 **Gates before investing:**
 - ~~`reverse` is proven (induction over translated recursion).~~ Done, 2026-12-13.
 - One law over binaries is proven (recursion on bitstrings).
-- The float-overflow crash is resolved, or the law restated (see blocker 3).
+- ~~The float-overflow crash is resolved, or the law restated (see blocker 3).~~ Fixed by #260.
 - ~~The termination patch is approved.~~ Applied, 2026-12-13.
 - ~~The user has approved the error-message refactor.~~ Done, 2026-12-12.
 - Ideally a lexer change is coming up, so the effort goes into proving the new lexer agrees with
@@ -326,3 +339,14 @@ cycles through `String.Chars` won't be supported (upstream #51).
     `reverse`, `concat(nil, l)`, and the size of `concat`.
   - Added `prelude`/`postlude` to `.formatter.exs`.
   - `MIX_ENV=laws mix test`: 6 groups pass, with the probe excluded.
+- **2026-12-13:** Rebased on `main` (Solid 1.5.2) and moved to Lynx 0.3.0 and Decimal 3.2.1.
+  - `expects:` became `ensures:`.
+  - Removed the `no_parens_remote/2` cutoff (built into Lean now).
+  - Fixed `Uniq.lean` for the new `maps:put/3`, which appends new keys.
+  - The lexer prelude calls `lynx_injected_extraction_facts` (renamed upstream) and
+    `ite_eq_left`/`ite_eq_right` (`if_pos`/`if_neg` are deprecated).
+  - Dropped simp arguments 0.3.0 made unused: `simp` now evaluates `is_list/1` on known lists.
+  - `MIX_ENV=laws mix test`: 6 groups pass. The probe still fails only on its `sorry`.
+- **2026-12-13:** Rebased on `main` again, which brings the float-overflow fix (#260) and the
+  huge-range fix (#259). The probe needed `cutoff &IO.warn/1` and no `no_error_formatting()`
+  (see blocker 3). It translates and terminates; only its `sorry` fails. The 6 groups still pass.

@@ -21,7 +21,7 @@ defmodule Solid.Laws.StandardFilterTest do
 
     law size_is_length(list),
       requires: is_list(list) and is_integer(length(list)),
-      expects: StandardFilter.size(list) === length(list),
+      ensures: StandardFilter.size(list) === length(list),
       proof: ~LEAN"""
       refine ⟨0, fun depth _ => ?_⟩
       cases list <;> simp [«size_is_length:requires/1», Erlang.erlang.«is_list/1»] at requires
@@ -48,7 +48,7 @@ defmodule Solid.Laws.StandardFilterTest do
     # flatten/1 leaves alone; Enum.reverse/1 on a proper list is List.reverse.
     law reverse_involution(list),
       requires: is_list(list) and is_list(List.flatten(list)),
-      expects: StandardFilter.reverse(StandardFilter.reverse(list)) === List.flatten(list),
+      ensures: StandardFilter.reverse(StandardFilter.reverse(list)) === List.flatten(list),
       proof: ~LEAN"""
       refine ⟨0, fun depth _ => ?_⟩
       simp [«reverse_involution:requires/1», Lynx.Except.andAlso] at requires
@@ -61,7 +61,7 @@ defmodule Solid.Laws.StandardFilterTest do
         have flat_rev := Solid.Laws.Lists.flatten_flat zs.reverse (by simpa using flat)
         simp [Lynx.apply, «reverse_involution:ensures/1», Elixir.Solid.StandardFilter.«reverse/1»,
           Elixir.Solid.StandardFilter.«to_enum/1», isl, Elixir.List.«flatten/1», hf, Lynx.Term.true,
-          Solid.Laws.Lists.enum_reverse_list, Solid.Laws.Lists.is_list_list, flat_rev]
+          Solid.Laws.Lists.enum_reverse_list, flat_rev]
       """
   end
 
@@ -75,7 +75,7 @@ defmodule Solid.Laws.StandardFilterTest do
     # compact/1 on a list is List.filter over the flattened list (see Compact.lean).
     law compact_removes_nils(list),
       requires: is_list(list) and is_list(List.flatten(list)),
-      expects: nil not in StandardFilter.compact(list),
+      ensures: nil not in StandardFilter.compact(list),
       proof: ~LEAN"""
       refine ⟨0, fun depth _ => ?_⟩
       simp [«compact_removes_nils:requires/1», Lynx.Except.andAlso] at requires
@@ -89,14 +89,14 @@ defmodule Solid.Laws.StandardFilterTest do
           intro y m; exact (List.mem_filter.1 m).2
         simp [«compact_removes_nils:ensures/1», Elixir.Solid.StandardFilter.«compact/1»,
           Elixir.Solid.StandardFilter.«compact/2», Solid.Laws.Compact.to_array_list _ list zs isl hf,
-          Elixir.Enum.«reject/2», Solid.Laws.Lists.is_list_list, Lynx.Term.true,
+          Elixir.Enum.«reject/2», Lynx.Term.true,
           Solid.Laws.Compact.reject_compact, Elixir.Enum.«__in__/2»,
           Solid.Laws.Compact.member_nil_filtered _ none, Erlang.erlang.«not/1», Lynx.Term.false]
       """
 
     law compact_idempotent(list),
       requires: is_list(list) and is_list(List.flatten(list)),
-      expects:
+      ensures:
         StandardFilter.compact(StandardFilter.compact(list)) === StandardFilter.compact(list),
       proof: ~LEAN"""
       refine ⟨0, fun depth _ => ?_⟩
@@ -112,7 +112,7 @@ defmodule Solid.Laws.StandardFilterTest do
         simp [«compact_idempotent:ensures/1», Elixir.Solid.StandardFilter.«compact/1»,
           Elixir.Solid.StandardFilter.«compact/2», Solid.Laws.Compact.to_array_list _ list zs isl hf,
           Solid.Laws.Compact.to_array_list _ _ _ (Solid.Laws.Lists.is_list_list _) flat',
-          Elixir.Enum.«reject/2», Solid.Laws.Lists.is_list_list, Lynx.Term.true,
+          Elixir.Enum.«reject/2», Lynx.Term.true,
           Solid.Laws.Compact.reject_compact, List.filter_filter]
       """
   end
@@ -127,7 +127,7 @@ defmodule Solid.Laws.StandardFilterTest do
     # uniq/1 on a list is a pure model over the flattened list (see Uniq.lean).
     law uniq_idempotent(list),
       requires: is_list(list) and is_list(List.flatten(list)),
-      expects: StandardFilter.uniq(StandardFilter.uniq(list)) === StandardFilter.uniq(list),
+      ensures: StandardFilter.uniq(StandardFilter.uniq(list)) === StandardFilter.uniq(list),
       proof: ~LEAN"""
       refine ⟨0, fun depth _ => ?_⟩
       simp [«uniq_idempotent:requires/1», Lynx.Except.andAlso] at requires
@@ -147,7 +147,7 @@ defmodule Solid.Laws.StandardFilterTest do
         simp [«uniq_idempotent:ensures/1», Elixir.Solid.StandardFilter.«uniq/1»,
           Elixir.Solid.StandardFilter.«uniq/2», Solid.Laws.Uniq.uniq_to_enum _ list zs isl hf,
           Solid.Laws.Uniq.uniq_to_enum _ _ _ (Solid.Laws.Lists.is_list_list _) flat',
-          Elixir.Enum.«uniq/1», Elixir.Enum.«uniq_by/2», Solid.Laws.Lists.is_list_list, Lynx.Term.true,
+          Elixir.Enum.«uniq/1», Elixir.Enum.«uniq_by/2», Lynx.Term.true,
           once, twice]
       """
   end
@@ -166,7 +166,7 @@ defmodule Solid.Laws.StandardFilterTest do
 
     law first_of_reverse_is_last(list),
       requires: is_list(list) and is_list(List.flatten(list)),
-      expects:
+      ensures:
         StandardFilter.first(StandardFilter.reverse(list)) ===
           StandardFilter.last(List.flatten(list)),
       proof: ~LEAN"""
@@ -181,7 +181,7 @@ defmodule Solid.Laws.StandardFilterTest do
         simp [«first_of_reverse_is_last:ensures/1», Elixir.Solid.StandardFilter.«reverse/1»,
           Elixir.Solid.StandardFilter.«to_enum/1», isl, Elixir.List.«flatten/1», hf, Lynx.Term.true,
           Solid.Laws.Lists.enum_reverse_list, Elixir.Solid.StandardFilter.«first/1»,
-          Elixir.Solid.StandardFilter.«last/1», Solid.Laws.Lists.is_list_list,
+          Elixir.Solid.StandardFilter.«last/1»,
           Solid.Laws.Ends.list_first, Solid.Laws.Ends.list_last]
       """
   end
@@ -201,7 +201,7 @@ defmodule Solid.Laws.StandardFilterTest do
 
     law concat_nil_left(list),
       requires: is_list(list),
-      expects: StandardFilter.concat(nil, list) === list,
+      ensures: StandardFilter.concat(nil, list) === list,
       proof: ~LEAN"""
       refine ⟨0, fun depth _ => ?_⟩
       simp only [«concat_nil_left:requires/1»] at requires
@@ -212,7 +212,7 @@ defmodule Solid.Laws.StandardFilterTest do
       requires:
         is_list(left) and is_list(List.flatten(left)) and is_list(right) and
           is_integer(length(right)),
-      expects:
+      ensures:
         StandardFilter.size(StandardFilter.concat(left, right)) ===
           length(List.flatten(left)) + length(right),
       proof: ~LEAN"""
@@ -229,12 +229,12 @@ defmodule Solid.Laws.StandardFilterTest do
         cases hr : Erlang.erlang.«length/1» right with
         | error e =>
           simp [«concat_size:requires/2», Lynx.Except.andAlso, isl, Elixir.List.«flatten/1», hf,
-            Solid.Laws.Lists.is_list_list, Lynx.Term.true] at requires
+            Lynx.Term.true] at requires
           cases right <;> simp [Erlang.erlang.«is_list/1», Lynx.Term.true, Lynx.Term.false, hr] at requires
         | ok v =>
           have proper : ∃ n, v = .integer n := by
             cases v <;> simp [«concat_size:requires/2», Lynx.Except.andAlso, isl,
-              Elixir.List.«flatten/1», hf, Solid.Laws.Lists.is_list_list, Lynx.Term.true] at requires
+              Elixir.List.«flatten/1», hf, Lynx.Term.true] at requires
             all_goals first
               | exact ⟨_, rfl⟩
               | cases right <;> simp [Erlang.erlang.«is_list/1», Erlang.erlang.«is_integer/1», Lynx.Term.true,
@@ -244,7 +244,7 @@ defmodule Solid.Laws.StandardFilterTest do
           have isr := Solid.Laws.Lists.is_list_list ws
           simp [«concat_size:ensures/2», Solid.Laws.Concat.concat_lists _ left _ isl isr,
             Elixir.List.«flatten/1», hf, Solid.Laws.Concat.append_list, Solid.Laws.Concat.foldr_cons_list,
-            Solid.Laws.Concat.size_list, Solid.Laws.Concat.length_list]
+            Solid.Laws.Concat.size_list]
       """
   end
 end

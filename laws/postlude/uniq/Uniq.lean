@@ -17,10 +17,22 @@ open Lynx
 /-- Whether `a =:= b`, as map keys compare. -/
 def Same (a b : Term) : Bool := decide (Term.compareExact (Term.fuel a b) a b = .eq)
 
-/-- `Enum.uniq/1` on a proper list, with the keys already seen. -/
+/-- `Enum.uniq/1` on a proper list, with the keys already seen in the order
+`maps:put/3` binds them (a new key goes last). -/
 def model (seen : List Term) : List Term → List Term
   | [] => []
-  | x :: xs => if seen.any (Same x ·) then model seen xs else x :: model (x :: seen) xs
+  | x :: xs => if seen.any (Same x ·) then model seen xs else x :: model (seen ++ [x]) xs
+
+/-- `maps:put/3` binds a key no entry matches after every entry. -/
+theorem put_fresh (x : Term) (seen : List Term) (fresh : seen.any (Same x ·) = false) :
+    Term.mapPut x (Term.atom "true") (seen.map fun k => (k, Term.atom "true")) =
+      (seen ++ [x]).map fun k => (k, Term.atom "true") := by
+  induction seen with
+  | nil => simp [Term.mapPut]
+  | cons k seen ih =>
+    simp only [List.any_cons, Bool.or_eq_false_iff, Same] at fresh
+    simp only [Same] at ih
+    simp [Term.mapPut, Term.equalExact_eq_decide, fresh.1, ih fresh.2]
 
 theorem lookup_seen (x : Term) (seen : List Term) :
     Term.getMapKeys [x] (.map (seen.map fun k => (k, Term.atom "true"))) =
@@ -50,13 +62,13 @@ theorem uniq_list_model (depth : Nat) (xs seen : List Term) :
     by_cases h : seen.any (Same x ·)
     · simp [Erlang.program.«Elixir.Enum:-uniq/1-fun-0-/1».pure, Elixir.Enum.«-uniq/1-fun-0-/1»,
         lookup_seen, h, model, ih]
-    · have := ih (x :: seen)
-      simp only [Bool.not_eq_true] at h
+    · simp only [Bool.not_eq_true] at h
       simp only [Erlang.program.«Elixir.Enum:-uniq/1-fun-0-/1».pure,
         Elixir.Enum.«-uniq/1-fun-0-/1», lookup_seen, h, model]
-      simp only [List.map_cons] at this
       have h2 : ¬ ∃ y, y ∈ seen ∧ Same x y = true := by simpa using h
-      simp [Erlang.maps.«put/3», this, h2]
+      have next := ih (seen ++ [x])
+      simp only [List.map_append, List.map_cons, List.map_nil] at next
+      simp [Erlang.maps.«put/3», put_fresh x seen h, next, h2]
 
 theorem model_sub (seen xs : List Term) : ∀ y ∈ model seen xs, y ∈ xs := by
   induction xs generalizing seen with
@@ -74,7 +86,7 @@ theorem model_sub (seen xs : List Term) : ∀ y ∈ model seen xs, y ∈ xs := b
 /-- What `model` returns: no element matches an earlier one or a seen key. -/
 def Distinct (seen : List Term) : List Term → Prop
   | [] => True
-  | y :: ys => seen.any (Same y ·) = false ∧ Distinct (y :: seen) ys
+  | y :: ys => seen.any (Same y ·) = false ∧ Distinct (seen ++ [y]) ys
 
 theorem model_distinct (seen xs : List Term) : Distinct seen (model seen xs) := by
   induction xs generalizing seen with

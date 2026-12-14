@@ -27,9 +27,9 @@ theorem binary_part_sizeOf_le {r p l r' : Lynx.Term}
     by_cases ok : 0 ≤ (if length < 0 then position + length else position) ∧
         (if length < 0 then position + length else position) ≤ (if length < 0 then position else position + length) ∧
         (if length < 0 then position else position + length) ≤ (bytes.size : Int)
-    · rw [if_pos ok] at h
+    · rw [ite_eq_left ok] at h
       cases h; exact extract_sizeOf_le _ _ _ _ _
-    · rw [if_neg ok] at h
+    · rw [ite_eq_right ok] at h
       cases h
   · cases h
 
@@ -52,6 +52,6 @@ elab "binary_part_facts" : tactic => do
 -- Recursion on a slice of the bits left by an extraction decreases too.
 macro_rules
   | `(tactic| decreasing_trivial) =>
-    `(tactic| (binary_part_facts; lynx_extraction_facts; omega))
+    `(tactic| (binary_part_facts; lynx_injected_extraction_facts; omega))
 
 end Solid.Laws.Lexer

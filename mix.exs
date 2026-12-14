@@ -37,7 +37,7 @@ defmodule Solid.MixProject do
       {:ex_doc, "~> 0.40.3", only: :dev, runtime: false},
       {:ex_fuzz, "~> 0.2.1", only: [:dev, :test]},
       {:jason, "~> 1.0", only: [:dev, :test]},
-      {:lynx, "~> 0.2", only: :laws},
+      {:lynx, "~> 0.3", only: :laws},
       {:mix_test_watch, "~> 1.3", only: [:dev, :test], runtime: false}
     ]
   end

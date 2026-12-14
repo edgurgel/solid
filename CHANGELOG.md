@@ -1,5 +1,12 @@
 # Unreleased
 
+## Enhancements
+
+* The lexer no longer needs Unicode tables to report an unexpected character. The message quotes
+  the character's first codepoint, so a character made of several codepoints, such as `@`
+  followed by a combining accent or an emoji family, is quoted only up to its first codepoint.
+  Other characters, and bytes that are not valid UTF-8, are quoted as before
+
 ## Bug fixes
 
 * `for` and `tablerow` over a range no longer build a list of every item in the range. A huge
@@ -30,13 +37,6 @@
   matches, and a decimal `1.50` now matches `{% when 1.5 %}`
 
 # 1.5.2 (2026-12-13)
-
-## Enhancements
-
-* The lexer no longer needs Unicode tables to report an unexpected character. The message quotes
-  the character's first codepoint, so a character made of several codepoints, such as `@`
-  followed by a combining accent or an emoji family, is quoted only up to its first codepoint.
-  Other characters, and bytes that are not valid UTF-8, are quoted as before
 
 ## Bug fixes
 

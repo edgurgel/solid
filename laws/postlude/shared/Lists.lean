@@ -82,7 +82,7 @@ theorem flatten_flat (xs : List Term) (atomic : ∀ x ∈ xs, Atomic x) :
   have := do_flatten_flat xs [] atomic
   simp only [List.append_nil] at this
   rw [Erlang.lists.«flatten/1»]
-  simp [is_list_list, Term.true, this]
+  simp [Term.true, this]
 
 theorem enum_reverse_list (d : Dispatcher) (xs : List Term) :
     Elixir.Enum.«reverse/1» d (Term.list xs) = .ok (Term.list xs.reverse) := by
