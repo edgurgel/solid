@@ -16,6 +16,11 @@
   value. `offset`, `limit` and `cols` read `nil` and text without leading digits (`"abc"`) as 0,
   text up to its first non-digit (`"2abc"` is 2), and truncate floats. A `nil` or `"abc"`
   `limit` used to render `invalid integer`. `cols` is now read for an empty collection too
+* `times`, `plus`, `minus` and `modulo` no longer raise `Decimal.Error` when Infinity meets a
+  value it can't be combined with, such as `{{ inf | times: 0 }}`, `{{ inf | minus: inf }}` or
+  `{{ inf | modulo: inf }}`. These render `NaN`, as in Liquid. `modulo` also gives `NaN` for
+  Infinity over a number (`{{ inf | modulo: 2 }}` rendered `0.0`), and returns a number over
+  ±Infinity unchanged (`{{ -2 | modulo: inf }}` rendered `Infinity` and now renders `-2.0`)
 
 # 1.5.2 (2026-12-13)
 
