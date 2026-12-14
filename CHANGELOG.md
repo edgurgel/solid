@@ -28,6 +28,10 @@
   and `{{ 1 | at_least: nan }}` renders `1`
 * `case` compares decimals by value, as `==` does. `{% case nan %}{% when nan %}` no longer
   matches, and a decimal `1.50` now matches `{% when 1.5 %}`
+* An unnamed `cycle` with a range, such as `{% cycle (1..2), 1 %}`, no longer raises
+  `FunctionClauseError`. The range renders as text (`1..2`). Tags with the same range share
+  their state, even when its bounds are variables: with `a` = 1 and `b` = 3, two
+  `{% cycle (a..b), 1 %}` tags render `1..3` and then `1`, as in Liquid
 
 # 1.5.2 (2026-12-13)
 
