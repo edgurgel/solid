@@ -13,13 +13,14 @@ Working notes for proving properties of Solid with [Lynx](https://github.com/jos
 | compact | `nil not in compact(list)` | ✅ proven |
 | compact | `compact(compact(list)) === compact(list)` | ✅ proven |
 | uniq | `uniq(uniq(list)) === uniq(list)` | ✅ proven |
-| first and last 🆕 | `first(reverse(list)) === last(List.flatten(list))` | ✅ proven, statement awaits review |
-| concat 🆕 | `concat(nil, list) === list` (any `is_list`, improper too) | ✅ proven, statement awaits review |
-| concat 🆕 | `size(concat(left, right)) === length(List.flatten(left)) + length(right)` | ✅ proven, statement awaits review |
+| first and last | `first(reverse(list)) === last(List.flatten(list))` | ✅ proven, reviewed 2026-12-14 |
+| concat | `concat(nil, list) === list` (any `is_list`, improper too) | ✅ proven, reviewed 2026-12-14 |
+| concat | `concat([], list) === list` (any `is_list`, improper too) | ✅ proven, reviewed 2026-12-14 |
+| concat | `size(concat(left, right)) === length(List.flatten(left)) + length(right)` | ✅ proven, reviewed 2026-12-14 |
 | lexer object totality (`laws/lexer_test.exs`, tag `:probe`) | `tokenize_object("{{" <> text)` returns `{:ok, …}` or `{:error, …}` for every binary | ⏳ translates and terminates, proof open (`sorry`). Likely true since the float fix (#260). See **Lexer probe** |
 
-🆕 = statement written by an agent on 2026-12-13. Each needs a human to approve its wording (ground
-rule 1).
+🆕 marks a statement written by an agent and not yet approved by a human (ground rule 1). None
+are open: the three from 2026-12-13 were approved on 2026-12-14.
 
 "Translates" means Lynx turns the law and everything it reaches into Lean, and Lean accepts all
 of it except the `sorry`. What's left is proof work only.
@@ -188,7 +189,8 @@ lemmas to the group's postlude and the tactic block into `proof:`.
 Roughly easiest first. Each needs its statement reviewed by a human before the proof work.
 
 1. ~~Finish the open list laws.~~ Done 2026-12-13.
-2. **Review the 🆕 statements**, then more list filters on the same recipe. Candidates:
+2. ~~Review the 🆕 statements.~~ Done 2026-12-14. Next, more list filters on the same recipe.
+   Candidates:
    - `size(reverse(l)) === length(List.flatten(l))`
    - `uniq(reverse(l))` against `reverse(uniq(l))`. Not equal in general: decide the statement
      first.
@@ -350,3 +352,13 @@ cycles through `String.Chars` won't be supported (upstream #51).
 - **2026-12-13:** Rebased on `main` again, which brings the float-overflow fix (#260) and the
   huge-range fix (#259). The probe needed `cutoff &IO.warn/1` and no `no_error_formatting()`
   (see blocker 3). It translates and terminates; only its `sorry` fails. The 6 groups still pass.
+- **2026-12-14:** Concat review:
+  - `concat_nil_left` approved. Added `concat_empty_left` (`concat([], l) === l`), approved with
+    it and proved through the new `Concat.concat_empty` lemma.
+  - Added six `concat` lines to the filter integration scenario (empty list, empty string, a
+    nested right side); all match the reference renderer.
+  - `first_of_reverse_is_last` approved, after adding four `first`/`last`/`reverse` lines to the
+    filter scenario (nested and empty lists) that match the reference renderer.
+  - `concat_size` approved, after adding two mixed nested/flat `concat … | size` lines to the
+    filter scenario that match the reference renderer. No agent-written statement awaits review.
+  - `MIX_ENV=laws mix test`: 6 groups pass, with the probe excluded.

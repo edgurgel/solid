@@ -5,7 +5,7 @@ public import Erlang.program
 public import Lists
 @[expose] public section
 
-/-! `concat/2` on lists is `flatten/1` then `++/2`; with `nil` it retries with `[]`. `++/2`, `length/1` and `size/1` on proper lists are `List.append` and `List.length`. -/
+/-! `concat/2` on lists is `flatten/1` then `++/2`; with `nil` it retries with `[]`, which flattens to itself. `++/2`, `length/1` and `size/1` on proper lists are `List.append` and `List.length`. -/
 
 namespace Solid.Laws.Concat
 
@@ -51,6 +51,13 @@ theorem concat_lists (d : Dispatcher) (input right : Term)
   rw [Elixir.Solid.StandardFilter.«concat/2».eq_def]
   simp [li, lr, Lynx.Except.andAlso, Term.true]
 
+theorem concat_empty (d : Dispatcher) (right : Term)
+    (lr : Erlang.erlang.«is_list/1» right = .ok Term.true) :
+    Elixir.Solid.StandardFilter.«concat/2» d .nil right = .ok right := by
+  rw [concat_lists d .nil right (by simp [Erlang.erlang.«is_list/1», Term.true]) lr]
+  simp [Elixir.List.«flatten/1», Erlang.lists.«flatten/1», Erlang.lists.«do_flatten/2»,
+    Erlang.erlang.«is_list/1», Term.true, Erlang.erlang.«++/2»]
+
 theorem concat_nil (d : Dispatcher) (right : Term)
     (lr : Erlang.erlang.«is_list/1» right = .ok Term.true) :
     Elixir.Solid.StandardFilter.«concat/2» d (.atom "nil") right = .ok right := by
@@ -60,9 +67,7 @@ theorem concat_nil (d : Dispatcher) (right : Term)
     cases right <;> simp [Erlang.erlang.«is_list/1», Term.true, Term.false] at lr <;>
       simp [Erlang.erlang.«is_list/1», Erlang.erlang.«is_map/1», Lynx.Except.andAlso, Term.true,
         Term.false]
-  rw [step, concat_lists d .nil right (by simp [Erlang.erlang.«is_list/1», Term.true]) lr]
-  simp [Elixir.List.«flatten/1», Erlang.lists.«flatten/1», Erlang.lists.«do_flatten/2»,
-    Erlang.erlang.«is_list/1», Term.true, Erlang.erlang.«++/2»]
+  rw [step, concat_empty d right lr]
 
 theorem size_list (d : Dispatcher) (xs : List Term) :
     Elixir.Solid.StandardFilter.«size/1» d (Term.list xs) = .ok (.integer xs.length) := by

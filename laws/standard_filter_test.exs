@@ -152,8 +152,6 @@ defmodule Solid.Laws.StandardFilterTest do
       """
   end
 
-  # Statements below were written by an agent (2026-12-13) and await human review.
-
   laws "first and last" do
     only_list_enumerables()
     no_error_formatting()
@@ -206,6 +204,15 @@ defmodule Solid.Laws.StandardFilterTest do
       refine ⟨0, fun depth _ => ?_⟩
       simp only [«concat_nil_left:requires/1»] at requires
       simp [«concat_nil_left:ensures/1», Solid.Laws.Concat.concat_nil _ _ requires]
+      """
+
+    law concat_empty_left(list),
+      requires: is_list(list),
+      ensures: StandardFilter.concat([], list) === list,
+      proof: ~LEAN"""
+      refine ⟨0, fun depth _ => ?_⟩
+      simp only [«concat_empty_left:requires/1»] at requires
+      simp [«concat_empty_left:ensures/1», Solid.Laws.Concat.concat_empty _ _ requires]
       """
 
     law concat_size(left, right),
