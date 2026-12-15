@@ -1676,7 +1676,7 @@ defmodule Solid.StandardFilter do
   defp to_integer!(input) when is_integer(input), do: input
 
   defp to_integer!(input) when is_binary(input) do
-    String.to_integer(input)
+    input |> String.trim() |> String.to_integer()
   rescue
     _ -> raise %Solid.ArgumentError{message: "invalid integer"}
   end
@@ -1687,7 +1687,7 @@ defmodule Solid.StandardFilter do
   defp to_integer(input) when is_float(input), do: Kernel.round(input)
 
   defp to_integer(input) when is_binary(input) do
-    case Integer.parse(input) do
+    case input |> String.trim() |> Integer.parse() do
       {integer, _} -> integer
       _ -> 0
     end

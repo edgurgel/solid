@@ -244,6 +244,10 @@ round
 {{ 5.666 | round: 1.2 }}
 {{ 183.357 | round: '2' }}
 {{ 183 | round: '2' }}
+{{ 1.2345 | round: ' 2 ' }}
+{{ '1.2345' | round: ' 2abc' }}
+{{ 1234 | round: ' -2 ' }}
+{{ 1.2345 | round: ' ' }}
 {{ '183.357' | round: '2' }}
 {{ 10 | round }}
 {{ 10 | round: 2 }}
@@ -394,6 +398,10 @@ slice
 {{ "Liquid" | slice: unknown }}
 {{ "Liquid" | slice: unknown, unknown }}
 {{ "Liquid" | slice: "foo", "bar" }}
+{{ "Liquid" | slice: " 1 " }}
+{{ "Liquid" | slice: " -3 ", " 2 " }}
+{{ "Liquid" | slice: "1 2" }}
+{{ "Liquid" | slice: " " }}
 
 {{ my_array | slice: 1, 2 | join: "," }}
 {{ array | slice: 1, 2 | join: "," }}
@@ -419,6 +427,8 @@ truncate
 {{ "Ground control to Major Tom." | truncate: "20", "..." }}
 {{ "Ground control to Major Tom." | truncate: "20", blank }}
 {{ "Ground control to Major Tom." | truncate: "20", array }}
+{{ "Ground control to Major Tom." | truncate: " 7 " }}
+{{ "Ground control to Major Tom." | truncate: " 7.5 " }}
 {{ 1000 | truncate: 20 }}
 {{ 1000.0 | truncate: 20 }}
 {{ blank | truncate: 20 }}
@@ -440,6 +450,8 @@ truncatewords
 {{ "Ground control to Major Tom." | truncatewords: 10 }}
 {{ "Ground control to Major Tom." | truncatewords: 10, blank }}
 {{ "Ground control to Major Tom." | truncatewords: 10, array }}
+{{ "Ground control to Major Tom." | truncatewords: " 2 " }}
+{{ "Ground control to Major Tom." | truncatewords: " 2abc " }}
 {{ "Ground control to
 Major Tom" | truncatewords: 3 }}
 {{ empty_string | truncatewords: 3, "" }}
