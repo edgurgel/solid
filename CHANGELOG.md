@@ -32,7 +32,6 @@
   `FunctionClauseError`. The range renders as text (`1..2`). Tags with the same range share
   their state, even when its bounds are variables: with `a` = 1 and `b` = 3, two
   `{% cycle (a..b), 1 %}` tags render `1..3` and then `1`, as in Liquid
-<<<<<<< Updated upstream
 * `tablerow` no longer raises `UnicodeConversionError` when a cell holds bytes that are not
   valid UTF-8, such as `{% tablerow i in (1..1) %}{{ "/w==" | base64_decode }}{% endtablerow %}`.
   The bytes are kept as they are, as in `for` and in Liquid.
@@ -42,6 +41,7 @@
 * `assign` leaves the variable as it was when a filter fails, as in Liquid. It used to store the
   error message: `{% assign x = 5 %}{% assign x = 1 | modulo: 0 %}{{ x }}` rendered
   `Liquid error (line 1): divided by 0`, and now renders `5`. The error is still collected
+* `truncate`, `truncatewords` and `slice` accept an integer argument with whitespace around it.
 
 # 1.5.2 (2026-12-13)
 

@@ -42,6 +42,34 @@ defmodule Solid.StandardFilterTest do
     end
   end
 
+  describe "integer arguments as text" do
+    test "ignore whitespace around the number" do
+      for n <- [" 2 ", "\n2\n", "\t2", "\v2\v", "\f2\f", "\r2", " +2 "] do
+        assert StandardFilter.truncate("abcdef", n, "") == "ab"
+        assert StandardFilter.truncatewords("a b c", n, "") == "a b"
+        assert StandardFilter.slice("abcdef", n) == "c"
+        assert StandardFilter.slice("abcdef", 0, n) == "ab"
+        assert StandardFilter.round(1.2345, n) == 1.23
+      end
+    end
+
+    test "are an error when the rest is not an integer" do
+      for n <- ["", " ", "1 2", "- 2", " 2abc ", " 2.5 ", "2\0", <<0xFF>>] do
+        for {filter, args} <- [{"truncate", [n]}, {"truncatewords", [n]}, {"slice", [0, n]}] do
+          assert {:error, %Solid.ArgumentError{message: "invalid integer"}} =
+                   StandardFilter.apply(filter, ["abcdef" | args], @loc, [])
+        end
+      end
+    end
+
+    test "round reads up to the first character that is not a digit" do
+      assert StandardFilter.round(1.2345, " 2abc") == 1.23
+      assert StandardFilter.round(1.2345, " 2.5 ") == 1.23
+      assert StandardFilter.round(1.2345, "1 2") == 1.2
+      assert StandardFilter.round(1.2345, "- 2") == 1
+    end
+  end
+
   describe "apply/4" do
     test "basic filter" do
       assert StandardFilter.apply("upcase", ["ac"], @loc, []) == {:ok, "AC"}
