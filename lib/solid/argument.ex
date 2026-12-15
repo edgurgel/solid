@@ -199,10 +199,30 @@ defmodule Solid.Argument do
 
   @spec get(t, Context.t(), [Filter.t()], Keyword.t()) :: {:ok, term, Context.t()}
   def get(arg, context, filters, opts \\ []) do
+    case fetch(arg, context, filters, opts) do
+      {:ok, value, context} -> {:ok, value, context}
+      {:error, exception, context} -> {:ok, Exception.message(exception), context}
+    end
+  end
+
+  @doc """
+  Like `get/4`, but tells a filter that fails apart from a value.
+
+  When a filter fails, the error is put in the context and `{:error, exception, context}` is
+  returned. `get/4` uses the error message as the value instead, which is what an output
+  renders.
+  """
+  @spec fetch(t, Context.t(), [Filter.t()], Keyword.t()) ::
+          {:ok, term, Context.t()} | {:error, Exception.t(), Context.t()}
+  def fetch(arg, context, filters, opts \\ []) do
+    {value, context} = resolve(arg, context, opts)
+    apply_filters(value, filters, context, opts)
+  end
+
+  defp resolve(arg, context, opts) do
     case do_get(arg, context, opts) do
       {:ok, value, context} ->
-        {value, context} = apply_filters(value, filters, context, opts)
-        {:ok, value, context}
+        {value, context}
 
       {:error, {:not_found, key}, context} ->
         context =
@@ -216,8 +236,7 @@ defmodule Solid.Argument do
             context
           end
 
-        {value, context} = apply_filters(nil, filters, context, opts)
-        {:ok, value, context}
+        {nil, context}
 
       {:error, {{:protocol_not_implemented, mod}, key}, context} ->
         context =
@@ -232,8 +251,7 @@ defmodule Solid.Argument do
             context
           end
 
-        {value, context} = apply_filters(nil, filters, context, opts)
-        {:ok, value, context}
+        {nil, context}
     end
   end
 
@@ -268,8 +286,8 @@ defmodule Solid.Argument do
     {:ok, start..finish//1, context}
   end
 
-  defp apply_filters(input, nil, context, _opts), do: {input, context}
-  defp apply_filters(input, [], context, _opts), do: {input, context}
+  defp apply_filters(input, nil, context, _opts), do: {:ok, input, context}
+  defp apply_filters(input, [], context, _opts), do: {:ok, input, context}
 
   defp apply_filters(input, [filter | filters], context, opts) do
     %Filter{
@@ -303,14 +321,14 @@ defmodule Solid.Argument do
     filter
     |> StandardFilter.apply(filter_args, loc, opts)
     |> case do
+      # An unknown filter under `strict_filters`: the error is collected and the value kept
       {:error, exception, value} ->
-        {value, Context.put_errors(context, exception)}
+        {:ok, value, Context.put_errors(context, exception)}
 
       {:error, exception} ->
-        {Exception.message(exception), Context.put_errors(context, exception)}
+        {:error, exception, Context.put_errors(context, exception)}
 
       {:ok, value} ->
-        {value, context}
         apply_filters(value, filters, context, opts)
     end
   end

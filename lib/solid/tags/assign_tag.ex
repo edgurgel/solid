@@ -49,12 +49,15 @@ defmodule Solid.Tags.AssignTag do
 
   defimpl Solid.Renderable do
     def render(tag, context, options) do
-      {:ok, new_value, context} =
-        Solid.Argument.get(tag.object.argument, context, tag.object.filters, options)
+      case Solid.Argument.fetch(tag.object.argument, context, tag.object.filters, options) do
+        {:ok, new_value, context} ->
+          context = %{context | vars: Map.put(context.vars, to_string(tag.argument), new_value)}
+          {[], context}
 
-      context = %{context | vars: Map.put(context.vars, to_string(tag.argument), new_value)}
-
-      {[], context}
+        # The error is in the context already. The variable keeps the value it had
+        {:error, _exception, context} ->
+          {[], context}
+      end
     end
   end
 

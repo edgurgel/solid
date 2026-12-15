@@ -35,3 +35,13 @@
 {% assign new[1] = 123 %} {{ new[1] }} {{ new }}
 
 {% assign foo = (1..3) %}{{ foo | join: '#' }}
+
+a filter that fails leaves the variable as it was:
+[{% assign kept = 5 %}{% assign kept = 1 | modulo: 0 %}{{ kept }}]
+[{% assign unset = 1 | modulo: 0 %}{% if unset %}T{% else %}F{% endif %}{{ unset | size }}]
+[{% assign chained = 1 | modulo: 0 | append: 'a' %}{{ chained }}]
+[{% liquid
+assign in_liquid = 5
+assign in_liquid = 1 | modulo: 0
+echo in_liquid %}]
+[{% capture c %}{% assign in_capture = 1 | modulo: 0 %}{% endcapture %}{{ in_capture }}|{{ c }}]
