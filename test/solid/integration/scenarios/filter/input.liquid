@@ -440,6 +440,12 @@ truncate
 {{ "Ground control to Major Tom." | truncate: "20", array }}
 {{ "Ground control to Major Tom." | truncate: " 7 " }}
 {{ "Ground control to Major Tom." | truncate: " 7.5 " }}
+{{ "Ground control to Major Tom." | truncate: -4 }}
+{{ "" | truncate: -4 }}
+{{ nil | truncate: -4 }}
+{{ unknown | truncate: -4, "text" }}
+{{ nil | truncate: "foo" }}
+{% assign t = nil | truncate: 5 %}{% if t %}set{% else %}nil{% endif %}
 {{ 1000 | truncate: 20 }}
 {{ 1000.0 | truncate: 20 }}
 {{ blank | truncate: 20 }}

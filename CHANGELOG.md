@@ -45,6 +45,9 @@
 * `slice` with a negative start before the beginning returns nothing instead of
   starting at the first character or item. `{{ 'abc' | slice: -4, 2 }}` rendered `ab`, and now
   renders nothing
+* `truncate` on `nil` returns `nil` whatever its arguments are.
+  `{{ nil | truncate: -4 }}` rendered `...`, and `{{ nil | truncate: 'a' }}` rendered
+  `Liquid error (line N): invalid integer`. Both now render nothing
 
 # 1.5.2 (2026-12-13)
 

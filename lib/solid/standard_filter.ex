@@ -1240,8 +1240,11 @@ defmodule Solid.StandardFilter do
   iex> Solid.StandardFilter.truncate("Ground control to Major Tom.", 20, "")
   "Ground control to Ma"
   """
-  @spec truncate(String.t(), non_neg_integer, String.t()) :: String.t()
-  def truncate(input, length \\ 50, ellipsis \\ "...") do
+  @spec truncate(term, term, term) :: String.t() | nil
+  def truncate(input, length \\ 50, ellipsis \\ "...")
+  def truncate(nil, _length, _ellipsis), do: nil
+
+  def truncate(input, length, ellipsis) do
     length = to_integer!(length)
     input = to_str(input)
     ellipsis = to_str(ellipsis)
