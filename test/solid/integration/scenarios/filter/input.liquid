@@ -390,6 +390,14 @@ slice
 {{ "Liquid" | slice: 2.1, 5.1 }}
 {{ "Liquid" | slice: -3, 2 }}
 {{ "Liquid" | slice: -2, -1 }}
+{{ "Liquid" | slice: -6, 2 }}
+{{ "Liquid" | slice: -7 }}
+{{ "Liquid" | slice: -7, 2 }}
+{{ "Liquid" | slice: -7, 99 }}
+{{ "" | slice: -1 }}
+{{ 12 | slice: -3 }}
+{{ (1..3) | slice: -4, 2 }}
+{{ (1..3) | slice: -5, 2 }}
 
 {{ "Liquid" | slice: "2" }}
 {{ "Liquid" | slice: "-2" }}
@@ -405,6 +413,9 @@ slice
 
 {{ my_array | slice: 1, 2 | join: "," }}
 {{ array | slice: 1, 2 | join: "," }}
+{{ my_array | slice: -3, 2 | join: "," }}
+{{ my_array | slice: -4 }}
+{{ my_array | slice: -4, 99 | size }}
 
 {{ unknown | slice: 1, 2 | join: "," }}
 {{ 1000 | slice: 1, 2 | join: "," }}

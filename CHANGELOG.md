@@ -42,6 +42,9 @@
   error message: `{% assign x = 5 %}{% assign x = 1 | modulo: 0 %}{{ x }}` rendered
   `Liquid error (line 1): divided by 0`, and now renders `5`. The error is still collected
 * `truncate`, `truncatewords` and `slice` accept an integer argument with whitespace around it.
+* `slice` with a negative start before the beginning returns nothing instead of
+  starting at the first character or item. `{{ 'abc' | slice: -4, 2 }}` rendered `ab`, and now
+  renders nothing
 
 # 1.5.2 (2026-12-13)
 

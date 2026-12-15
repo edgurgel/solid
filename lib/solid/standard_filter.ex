@@ -1000,6 +1000,11 @@ defmodule Solid.StandardFilter do
   iex> Solid.StandardFilter.slice("Liquid", -3, 2)
   "ui"
 
+  A negative index counts from the end. Nothing is returned when it is before the beginning.
+
+  iex> Solid.StandardFilter.slice("Liquid", -7, 2)
+  ""
+
   iex> Solid.StandardFilter.slice([1, 2, 3], 1, 2)
   [2, 3]
   """
@@ -1016,12 +1021,15 @@ defmodule Solid.StandardFilter do
         1
       end
 
+    input = if is_list(input), do: input, else: to_str(input)
+
+    # Elixir clamps a start before the beginning to 0, Liquid returns nothing
+    length = if offset < 0 and -offset > size(input), do: 0, else: length
+
     if is_list(input) do
       Enum.slice(input, offset, length)
     else
-      input
-      |> to_str()
-      |> String.slice(offset, length)
+      String.slice(input, offset, length)
     end
   end
 
