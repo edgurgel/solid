@@ -575,4 +575,46 @@ defmodule Solid.ArgumentTest do
              ]
     end
   end
+
+  describe "fetch/4" do
+    test "a filter that fails is an error, not a value" do
+      arg = %Literal{loc: @loc, value: 1}
+
+      filters = [
+        %Filter{
+          loc: @loc,
+          function: "modulo",
+          positional_arguments: [%Literal{loc: @loc, value: 0}],
+          named_arguments: %{}
+        },
+        %Filter{
+          loc: @loc,
+          function: "append",
+          positional_arguments: [%Literal{loc: @loc, value: "a"}],
+          named_arguments: %{}
+        }
+      ]
+
+      error = %Solid.ArgumentError{message: "divided by 0", loc: @loc}
+
+      assert {:error, ^error, context} = Argument.fetch(arg, %Solid.Context{}, filters)
+      assert context.errors == [error]
+
+      assert {:ok, "Liquid error (line 1): divided by 0", ^context} =
+               Argument.get(arg, %Solid.Context{}, filters)
+    end
+
+    test "an unknown filter under strict_filters keeps the value" do
+      arg = %Literal{loc: @loc, value: 1}
+
+      filters = [
+        %Filter{loc: @loc, function: "unknown", positional_arguments: [], named_arguments: %{}}
+      ]
+
+      assert {:ok, 1, context} =
+               Argument.fetch(arg, %Solid.Context{}, filters, strict_filters: true)
+
+      assert context.errors == [%Solid.UndefinedFilterError{filter: "unknown", loc: @loc}]
+    end
+  end
 end

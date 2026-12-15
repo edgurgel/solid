@@ -177,4 +177,18 @@ defmodule Solid.Tags.AssignTagTest do
              }
     end
   end
+
+  describe "render" do
+    test "a filter that fails leaves the variable as it was" do
+      template = "{% assign x = 5 %}{% assign x = 1 | modulo: 0 %}[{{ x }}]"
+
+      assert {:ok, result, [error]} = template |> Solid.parse!() |> Solid.render(%{})
+      assert IO.iodata_to_binary(result) == "[5]"
+
+      assert error == %Solid.ArgumentError{
+               message: "divided by 0",
+               loc: %Loc{line: 1, column: 37}
+             }
+    end
+  end
 end
