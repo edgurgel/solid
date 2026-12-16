@@ -2,6 +2,10 @@
 
 ## Bug fixes
 
+* `escape_once`, `newline_to_br`, `strip_html`, `strip_newlines`, `url_decode` and `url_encode`
+  accept numbers and `nil`, and `remove_last` and `replace_last` accept an argument longer than
+  the input. With `strict_filters: true` they used to fail with an undefined filter error, as in
+  `{{ 5 | url_encode }}` or `{{ "a" | remove_last: "rain" }}`
 * `for` and `tablerow` over a range no longer build a list of every item in the range. A huge
   range, such as `{% for i in (1..1000000000000) %}{{ i }}{% break %}{% endfor %}`, renders
   right away instead of running out of memory before the first iteration. `offset`, `limit`,

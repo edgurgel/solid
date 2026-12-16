@@ -794,6 +794,17 @@ defmodule Solid.StandardFilter do
 
   defp to_str(input), do: to_string(input)
 
+  # Like to_str/1 but keeps iodata (the output of an earlier filter) as is.
+  defp iodata_to_str(input) when is_binary(input), do: input
+
+  defp iodata_to_str(input) when is_list(input) do
+    IO.iodata_to_binary(input)
+  rescue
+    ArgumentError -> to_str(input)
+  end
+
+  defp iodata_to_str(input), do: to_str(input)
+
   @doc """
   Replaces only the first occurrence of the first argument in a string with the second argument.
 
@@ -861,7 +872,7 @@ defmodule Solid.StandardFilter do
     input_len = byte_size(input)
     string_len = byte_size(string)
 
-    if string_len == 0 do
+    if string_len == 0 or string_len > input_len do
       nil
     else
       0..(input_len - string_len)
@@ -1348,7 +1359,7 @@ defmodule Solid.StandardFilter do
   """
   @spec strip_newlines(iodata()) :: String.t()
   def strip_newlines(iodata) do
-    binary = IO.iodata_to_binary(iodata)
+    binary = iodata_to_str(iodata)
     pattern = :binary.compile_pattern(["\r\n", "\n"])
     String.replace(binary, pattern, "")
   end
@@ -1365,7 +1376,7 @@ defmodule Solid.StandardFilter do
   """
   @spec newline_to_br(iodata()) :: String.t()
   def newline_to_br(iodata) do
-    binary = IO.iodata_to_binary(iodata)
+    binary = iodata_to_str(iodata)
     pattern = :binary.compile_pattern(["\r\n", "\n"])
     String.replace(binary, pattern, "<br />\n")
   end
@@ -1550,7 +1561,7 @@ defmodule Solid.StandardFilter do
   @spec strip_html(iodata()) :: String.t()
   def strip_html(iodata) do
     iodata
-    |> IO.iodata_to_binary()
+    |> iodata_to_str()
     |> String.replace(@html_blocks, "")
     |> String.replace(@html_tags, "")
   end
@@ -1567,7 +1578,7 @@ defmodule Solid.StandardFilter do
   """
   def url_encode(iodata) do
     iodata
-    |> IO.iodata_to_binary()
+    |> iodata_to_str()
     |> URI.encode_www_form()
   end
 
@@ -1580,7 +1591,7 @@ defmodule Solid.StandardFilter do
   """
   def url_decode(iodata) do
     iodata
-    |> IO.iodata_to_binary()
+    |> iodata_to_str()
     |> URI.decode_www_form()
   end
 
@@ -1613,7 +1624,7 @@ defmodule Solid.StandardFilter do
   @spec escape_once(iodata()) :: String.t()
   def escape_once(iodata) do
     iodata
-    |> IO.iodata_to_binary()
+    |> iodata_to_str()
     |> String.replace(@escape_once_regex, &Solid.HTML.replacements/1)
   end
 

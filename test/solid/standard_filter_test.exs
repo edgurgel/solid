@@ -42,6 +42,37 @@ defmodule Solid.StandardFilterTest do
     end
   end
 
+  describe "string filters on other values" do
+    test "are not reported as undefined filters with strict_filters" do
+      for filter <- ~w(escape_once newline_to_br strip_html strip_newlines url_decode url_encode),
+          {input, expected} <- [{5, "5"}, {1.5, "1.5"}, {nil, ""}] do
+        assert {:ok, [^expected], []} =
+                 "{{ v | #{filter} }}"
+                 |> Solid.parse!()
+                 |> Solid.render(%{"v" => input}, strict_filters: true)
+      end
+    end
+
+    test "keep iodata input as it is" do
+      iodata = [["a\n"] | "b & c"]
+      assert StandardFilter.newline_to_br(iodata) == "a<br />\nb & c"
+      assert StandardFilter.strip_newlines(iodata) == "ab & c"
+      assert StandardFilter.url_encode(iodata) == "a%0Ab+%26+c"
+      assert StandardFilter.escape_once(iodata) == "a\nb &amp; c"
+    end
+
+    test "remove_last and replace_last with an argument longer than the input" do
+      for input <- ["a", 5, nil] do
+        assert {:ok, out, []} =
+                 "{{ v | remove_last: 'rain' }}{{ v | replace_last: 'rain', 'x' }}"
+                 |> Solid.parse!()
+                 |> Solid.render(%{"v" => input}, strict_filters: true)
+
+        assert IO.iodata_to_binary(out) == String.duplicate(to_string(input), 2)
+      end
+    end
+  end
+
   describe "integer arguments as text" do
     test "ignore whitespace around the number" do
       for n <- [" 2 ", "\n2\n", "\t2", "\v2\v", "\f2\f", "\r2", " +2 "] do
