@@ -102,6 +102,27 @@ defmodule Solid.StandardFilterTest do
     end
   end
 
+  describe "url_decode/1" do
+    test "is an error when the result is not valid UTF-8" do
+      for input <- ["%FF", "a%FFb", "a%C3", "%C0%80", "%ED%A0%80", "%F4%90%80%80", <<0xFF>>] do
+        assert StandardFilter.apply("url_decode", [input], @loc, []) ==
+                 {:error,
+                  %Solid.ArgumentError{message: "invalid byte sequence in UTF-8", loc: @loc}}
+      end
+    end
+
+    test "keeps a malformed escape as it is" do
+      for input <- ["%", "%2", "%zz"] do
+        assert StandardFilter.url_decode(input) == input
+      end
+    end
+
+    test "renders the error" do
+      assert Solid.Helpers.render(~s({{ "%FF" | url_decode }})) ==
+               "Liquid error (line 1): invalid byte sequence in UTF-8"
+    end
+  end
+
   describe "integer arguments as text" do
     test "ignore whitespace around the number" do
       for n <- [" 2 ", "\n2\n", "\t2", "\v2\v", "\f2\f", "\r2", " +2 "] do

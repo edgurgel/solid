@@ -1,3 +1,11 @@
+# Unreleased
+
+## Bug fixes
+
+* `url_decode` is an error when the decoded text is not valid UTF-8, as in Liquid.
+  `{{ "%FF" | url_decode }}` used to output the raw byte, and now renders
+  `Liquid error (line N): invalid byte sequence in UTF-8`
+
 # 1.5.3 (2026-12-18)
 
 ## Bug fixes
