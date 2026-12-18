@@ -837,6 +837,67 @@ strip_html
 {{ things | strip_html }}
 {{ post | strip_html }}
 {% assign nil_result = nil | strip_html %}{% if nil_result %}truthy{% else %}falsy{% endif %}
+{{ "a <b>c</b> < d" | strip_html }}
+{{ "<script>a" | strip_html }}
+{{ "<script a" | strip_html }}
+{{ "<!-- a" | strip_html }}
+{{ "<!-->a" | strip_html }}
+{{ "<style>a</script>b" | strip_html }}
+{{ "<!-- <script>a</script> b" | strip_html }}
+{{ "<script <!-- > --> a" | strip_html }}
+{{ "a<<!-- -->b>c" | strip_html }}
+{{ "<SCRIPT>a</SCRIPT>" | strip_html }}
+
+strip_html with odd openings and closings
+
+an opening and its closing can't share characters
+[{{ "<!--->a" | strip_html }}]
+[{{ "<!--->a-->b" | strip_html }}]
+[{{ "<!---->a" | strip_html }}]
+[{{ "<!-- a --!> b --> c" | strip_html }}]
+nested and crossed
+[{{ "<!-- a <!-- b --> c --> d" | strip_html }}]
+[{{ "<script>a<script>b</script>c</script>d" | strip_html }}]
+[{{ "<style><script>a</style>b</script>c" | strip_html }}]
+[{{ "<script>a</style>b</script>c" | strip_html }}]
+[{{ "<script>a <!-- b</script>c --> d" | strip_html }}]
+an unclosed block does not stop the other kinds
+[{{ "<!-- a <script>b</script> <style>c</style> d" | strip_html }}]
+[{{ "<script>a <!-- b --> <style>c</style> d" | strip_html }}]
+[{{ "<style>a <!-- b --> <script>c</script> d" | strip_html }}]
+[{{ "<script>a <style>b <!-- c --> d" | strip_html }}]
+[{{ "<script a <style b <!-- c" | strip_html }}]
+[{{ "<script>a</script>b<script>c" | strip_html }}]
+closings without an opening
+[{{ "a</script>b<script>c" | strip_html }}]
+[{{ "a --> b <!-- c" | strip_html }}]
+[{{ "> a < b > c" | strip_html }}]
+almost a block
+[{{ "<scripted>a</script>b" | strip_html }}]
+[{{ "<script/>a</script>b" | strip_html }}]
+[{{ "<script>a</script >b</script>c" | strip_html }}]
+[{{ "<scRipt>a</script>b" | strip_html }}]
+[{{ "< script>a</script>b" | strip_html }}]
+[{{ "<! -- a -->b" | strip_html }}]
+removing a block joins what is around it
+[{{ "<s<!-- -->cript>a</script>b" | strip_html }}]
+[{{ "<scr<script></script>ipt>a</script>b" | strip_html }}]
+[{{ "<!<!-- -->-- a -->b" | strip_html }}]
+tags
+[{{ "<>a< >b</>c" | strip_html }}]
+[{{ "<<<a>>>b" | strip_html }}]
+[{{ "<a <b>c</b>" | strip_html }}]
+[{{ "<a title='>'>b</a>" | strip_html }}]
+[{{ "<é>ü</é>" | strip_html }}]
+[{{ "<" | strip_html }}{{ ">" | strip_html }}{{ "<>" | strip_html }}{{ "" | strip_html }}]
+over several lines
+[{{ "<a
+href='x'
+>b</a>" | strip_html }}]
+[{{ "<!-- a
+b -->c<script>
+d
+</script>e" | strip_html }}]
 
 strip_newlines
 

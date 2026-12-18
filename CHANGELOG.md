@@ -10,6 +10,9 @@
   not exist: the input was output unchanged, so an escaping filter that raised output its input
   unescaped, and `strict_filters: true` reported an undefined filter. A custom filter with the
   name of a standard one no longer falls back to the standard one when it raises
+* `strip_html` no longer takes quadratic time on tags, comments, `<script>` or `<style>` that are
+  never closed. 40 KB of `<` took seconds and now takes less than a millisecond. The output is the
+  same
 
 # 1.5.3 (2026-12-18)
 
