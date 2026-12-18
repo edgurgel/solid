@@ -102,6 +102,42 @@ defmodule Solid.StandardFilterTest do
     end
   end
 
+  describe "strip_html/1" do
+    test "keeps an opening without its closing" do
+      for {input, expected} <- [
+            {"a < b", "a < b"},
+            {"a <b>c</b> < d", "a c < d"},
+            {"<script>a", "a"},
+            {"<script a", "<script a"},
+            {"<!-- a", "<!-- a"},
+            {"<!-->a", "a"},
+            {"<style>a</script>b", "ab"},
+            {"<!-- <script>a</script> b", "<!--  b"},
+            {"<script <!-- > --> a", "<script  a"}
+          ] do
+        assert StandardFilter.strip_html(input) == expected
+      end
+    end
+
+    test "removing a block can leave a new tag, which is removed too" do
+      assert StandardFilter.strip_html("a<<!-- -->b>c") == "ac"
+      assert StandardFilter.strip_html("<scr<script></script>ipt>a") == "a"
+    end
+
+    test "keeps bytes that are not valid UTF-8" do
+      assert StandardFilter.strip_html(<<0xFF, "<b>", 0xFE, "</b>">>) == <<0xFF, 0xFE>>
+    end
+
+    # Takes minutes when every opening searches the rest of the text for its closing
+    @tag timeout: 10_000
+    test "is linear on openings that are never closed" do
+      for opening <- ["<", "<!--", "<script", "<style", "<script<style<!--"] do
+        input = String.duplicate(opening, 100_000)
+        assert StandardFilter.strip_html(input) == input
+      end
+    end
+  end
+
   describe "url_decode/1" do
     test "is an error when the result is not valid UTF-8" do
       for input <- ["%FF", "a%FFb", "a%C3", "%C0%80", "%ED%A0%80", "%F4%90%80%80", <<0xFF>>] do

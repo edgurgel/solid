@@ -1537,7 +1537,8 @@ defmodule Solid.StandardFilter do
   @doc """
   Removes any HTML tags from a string.
 
-  This mimics the regex based approach of the ruby library.
+  `<script>` and `<style>` elements and comments are removed with their content. An opening
+  without its closing is kept as it is.
 
   Output
   iex> Solid.StandardFilter.strip_html("Have <em>you</em> read <strong>Ulysses</strong>?")
@@ -1545,14 +1546,34 @@ defmodule Solid.StandardFilter do
   iex> Solid.StandardFilter.strip_html("<!-- foo bar \\n test -->test")
   "test"
   """
-  @html_blocks ~r{(<script.*?</script>)|(<!--.*?-->)|(<style.*?</style>)}s
-  @html_tags ~r|<.*?>|s
+  @html_blocks %{"<script" => "</script>", "<!--" => "-->", "<style" => "</style>"}
+  @html_tags %{"<" => ">"}
   @spec strip_html(term) :: String.t()
   def strip_html(input) do
     input
     |> to_str()
-    |> String.replace(@html_blocks, "")
-    |> String.replace(@html_tags, "")
+    |> remove_between(@html_blocks)
+    |> IO.iodata_to_binary()
+    |> remove_between(@html_tags)
+    |> IO.iodata_to_binary()
+  end
+
+  defp remove_between(text, pairs) when pairs == %{}, do: [text]
+
+  defp remove_between(text, pairs) do
+    case :binary.match(text, Map.keys(pairs)) do
+      {start, length} ->
+        <<before::binary-size(start), opening::binary-size(length), rest::binary>> = text
+
+        case :binary.split(rest, pairs[opening]) do
+          [_removed, rest] -> [before | remove_between(rest, pairs)]
+          # No later opening of this kind can be closed either
+          [rest] -> [before, opening | remove_between(rest, Map.delete(pairs, opening))]
+        end
+
+      :nomatch ->
+        [text]
+    end
   end
 
   @doc """
