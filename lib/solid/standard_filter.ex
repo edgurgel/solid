@@ -792,18 +792,10 @@ defmodule Solid.StandardFilter do
 
   defp to_str(input) when is_float(input), do: Solid.NumberHelper.float_to_string(input)
 
-  defp to_str(input), do: to_string(input)
-
-  # Like to_str/1 but keeps iodata (the output of an earlier filter) as is.
-  defp iodata_to_str(input) when is_binary(input), do: input
-
-  defp iodata_to_str(input) when is_list(input) do
-    IO.iodata_to_binary(input)
-  rescue
-    ArgumentError -> to_str(input)
+  # Tuples, pids, references and functions have no String.Chars implementation
+  defp to_str(input) do
+    if String.Chars.impl_for(input), do: to_string(input), else: Kernel.inspect(input)
   end
-
-  defp iodata_to_str(input), do: to_str(input)
 
   @doc """
   Replaces only the first occurrence of the first argument in a string with the second argument.
@@ -1353,13 +1345,10 @@ defmodule Solid.StandardFilter do
   Output
   iex> Solid.StandardFilter.strip_newlines("Test \\ntext\\r\\n with line breaks.")
   "Test text with line breaks."
-
-  iex> Solid.StandardFilter.strip_newlines([[["Test \\ntext\\r\\n with "] | "line breaks."]])
-  "Test text with line breaks."
   """
-  @spec strip_newlines(iodata()) :: String.t()
-  def strip_newlines(iodata) do
-    binary = iodata_to_str(iodata)
+  @spec strip_newlines(term) :: String.t()
+  def strip_newlines(input) do
+    binary = to_str(input)
     pattern = :binary.compile_pattern(["\r\n", "\n"])
     String.replace(binary, pattern, "")
   end
@@ -1370,13 +1359,10 @@ defmodule Solid.StandardFilter do
   Output
   iex> Solid.StandardFilter.newline_to_br("Test \\ntext\\r\\n with line breaks.")
   "Test <br />\\ntext<br />\\n with line breaks."
-
-  iex> Solid.StandardFilter.newline_to_br([[["Test \\ntext\\r\\n with "] | "line breaks."]])
-  "Test <br />\\ntext<br />\\n with line breaks."
   """
-  @spec newline_to_br(iodata()) :: String.t()
-  def newline_to_br(iodata) do
-    binary = iodata_to_str(iodata)
+  @spec newline_to_br(term) :: String.t()
+  def newline_to_br(input) do
+    binary = to_str(input)
     pattern = :binary.compile_pattern(["\r\n", "\n"])
     String.replace(binary, pattern, "<br />\n")
   end
@@ -1558,10 +1544,10 @@ defmodule Solid.StandardFilter do
   """
   @html_blocks ~r{(<script.*?</script>)|(<!--.*?-->)|(<style.*?</style>)}s
   @html_tags ~r|<.*?>|s
-  @spec strip_html(iodata()) :: String.t()
-  def strip_html(iodata) do
-    iodata
-    |> iodata_to_str()
+  @spec strip_html(term) :: String.t()
+  def strip_html(input) do
+    input
+    |> to_str()
     |> String.replace(@html_blocks, "")
     |> String.replace(@html_tags, "")
   end
@@ -1576,9 +1562,12 @@ defmodule Solid.StandardFilter do
   iex> Solid.StandardFilter.url_encode("Tetsuro Takara")
   "Tetsuro+Takara"
   """
-  def url_encode(iodata) do
-    iodata
-    |> iodata_to_str()
+  @spec url_encode(term) :: String.t() | nil
+  def url_encode(nil), do: nil
+
+  def url_encode(input) do
+    input
+    |> to_str()
     |> URI.encode_www_form()
   end
 
@@ -1589,9 +1578,12 @@ defmodule Solid.StandardFilter do
   iex> Solid.StandardFilter.url_decode("%27Stop%21%27+said+Fred")
   "'Stop!' said Fred"
   """
-  def url_decode(iodata) do
-    iodata
-    |> iodata_to_str()
+  @spec url_decode(term) :: String.t() | nil
+  def url_decode(nil), do: nil
+
+  def url_decode(input) do
+    input
+    |> to_str()
     |> URI.decode_www_form()
   end
 
@@ -1621,10 +1613,10 @@ defmodule Solid.StandardFilter do
   "1 &lt; 2 &amp; 3"
   """
   @escape_once_regex ~r{["><']|&(?!([a-zA-Z]+|(#\d+));)}
-  @spec escape_once(iodata()) :: String.t()
-  def escape_once(iodata) do
-    iodata
-    |> iodata_to_str()
+  @spec escape_once(term) :: String.t()
+  def escape_once(input) do
+    input
+    |> to_str()
     |> String.replace(@escape_once_regex, &Solid.HTML.replacements/1)
   end
 

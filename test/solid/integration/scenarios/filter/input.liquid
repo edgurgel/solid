@@ -794,3 +794,97 @@ sort_natural
 strip_html
 
 {{ "<!-- foo bar \\n test -->test" | strip_html }}
+
+String filters on values that are not strings
+
+{% assign html_list = "<b>a</b>,b & c" | split: "," %}
+
+escape_once
+
+{{ 5 | escape_once }}
+{{ 1.5 | escape_once }}
+{{ true | escape_once }}
+{{ nil | escape_once }}
+{{ nosuchthing | escape_once }}
+{{ html_list | escape_once }}
+{{ my_array | escape_once }}
+{{ things | escape_once }}
+{{ post | escape_once }}
+{% assign nil_result = nil | escape_once %}{% if nil_result %}truthy{% else %}falsy{% endif %}
+
+newline_to_br
+
+{{ 5 | newline_to_br }}
+{{ 1.5 | newline_to_br }}
+{{ true | newline_to_br }}
+{{ nil | newline_to_br }}
+{{ nosuchthing | newline_to_br }}
+{{ html_list | newline_to_br }}
+{{ my_array | newline_to_br }}
+{{ things | newline_to_br }}
+{{ post | newline_to_br }}
+{% assign nil_result = nil | newline_to_br %}{% if nil_result %}truthy{% else %}falsy{% endif %}
+
+strip_html
+
+{{ 5 | strip_html }}
+{{ 1.5 | strip_html }}
+{{ true | strip_html }}
+{{ nil | strip_html }}
+{{ nosuchthing | strip_html }}
+{{ html_list | strip_html }}
+{{ my_array | strip_html }}
+{{ things | strip_html }}
+{{ post | strip_html }}
+{% assign nil_result = nil | strip_html %}{% if nil_result %}truthy{% else %}falsy{% endif %}
+
+strip_newlines
+
+{{ 5 | strip_newlines }}
+{{ 1.5 | strip_newlines }}
+{{ true | strip_newlines }}
+{{ nil | strip_newlines }}
+{{ nosuchthing | strip_newlines }}
+{{ html_list | strip_newlines }}
+{{ my_array | strip_newlines }}
+{{ things | strip_newlines }}
+{{ post | strip_newlines }}
+{% assign nil_result = nil | strip_newlines %}{% if nil_result %}truthy{% else %}falsy{% endif %}
+
+url_decode
+
+{{ 5 | url_decode }}
+{{ 1.5 | url_decode }}
+{{ true | url_decode }}
+{{ nil | url_decode }}
+{{ nosuchthing | url_decode }}
+{{ html_list | url_decode }}
+{{ my_array | url_decode }}
+{{ things | url_decode }}
+{{ post | url_decode }}
+{% assign nil_result = nil | url_decode %}{% if nil_result %}truthy{% else %}falsy{% endif %}
+
+url_encode
+
+{{ 5 | url_encode }}
+{{ 1.5 | url_encode }}
+{{ true | url_encode }}
+{{ nil | url_encode }}
+{{ nosuchthing | url_encode }}
+{{ html_list | url_encode }}
+{{ my_array | url_encode }}
+{{ things | url_encode }}
+{{ post | url_encode }}
+{% assign nil_result = nil | url_encode %}{% if nil_result %}truthy{% else %}falsy{% endif %}
+
+remove_last with an argument longer than the input
+
+{{ "a" | remove_last: "rain" }}
+{{ 5 | remove_last: "rain" }}
+{{ nil | remove_last: "rain" }}
+
+replace_last with an argument longer than the input
+
+{{ "a" | replace_last: "rain", "x" }}
+{{ 5 | replace_last: "rain", "x" }}
+{{ nil | replace_last: "rain", "x" }}

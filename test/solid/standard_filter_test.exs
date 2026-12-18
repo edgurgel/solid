@@ -53,12 +53,41 @@ defmodule Solid.StandardFilterTest do
       end
     end
 
-    test "keep iodata input as it is" do
-      iodata = [["a\n"] | "b & c"]
-      assert StandardFilter.newline_to_br(iodata) == "a<br />\nb & c"
-      assert StandardFilter.strip_newlines(iodata) == "ab & c"
-      assert StandardFilter.url_encode(iodata) == "a%0Ab+%26+c"
-      assert StandardFilter.escape_once(iodata) == "a\nb &amp; c"
+    test "url_encode and url_decode keep nil as nil" do
+      for {filter, expected} <- [
+            {"url_encode", "falsy"},
+            {"url_decode", "falsy"},
+            {"strip_html", "truthy"},
+            {"strip_newlines", "truthy"},
+            {"newline_to_br", "truthy"},
+            {"escape_once", "truthy"}
+          ] do
+        template = "{% assign x = v | #{filter} %}{% if x %}truthy{% else %}falsy{% endif %}"
+        assert render_strict(template, nil) == expected
+      end
+    end
+
+    test "lists are rendered as arrays" do
+      for {filter, expected} <- [
+            {"url_encode", "%5B1%2C+%22%3Cb%3Ea%3C%2Fb%3E%22%5D"},
+            {"url_decode", ~s([1, "<b>a</b>"])},
+            {"strip_html", ~s([1, "a"])},
+            {"strip_newlines", ~s([1, "<b>a</b>"])},
+            {"newline_to_br", ~s([1, "<b>a</b>"])},
+            {"escape_once", "[1, &quot;&lt;b&gt;a&lt;/b&gt;&quot;]"}
+          ] do
+        assert render_strict("{{ v | #{filter} }}", [1, "<b>a</b>"]) == expected
+      end
+    end
+
+    test "values without a string conversion are inspected" do
+      for filter <- ~w(escape_once newline_to_br strip_html strip_newlines url_decode escape) do
+        assert render_strict("{{ v | #{filter} }}", {1, 2}) == "{1, 2}"
+      end
+
+      assert render_strict("{{ v | url_encode }}", {1, 2}) == "%7B1%2C+2%7D"
+      assert render_strict("{{ v | upcase }}", {:a, 2}) == "{:A, 2}"
+      assert render_strict("{{ v | escape }}", self()) =~ "#PID"
     end
 
     test "remove_last and replace_last with an argument longer than the input" do
@@ -178,5 +207,12 @@ defmodule Solid.StandardFilterTest do
                  apply(Map, :does_not_exist, [])
                end
              )
+  end
+
+  defp render_strict(template, value) do
+    {:ok, result, []} =
+      template |> Solid.parse!() |> Solid.render(%{"v" => value}, strict_filters: true)
+
+    IO.iodata_to_binary(result)
   end
 end
