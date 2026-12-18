@@ -48,6 +48,12 @@
 * `truncate` on `nil` returns `nil` whatever its arguments are.
   `{{ nil | truncate: -4 }}` rendered `...`, and `{{ nil | truncate: 'a' }}` rendered
   `Liquid error (line N): invalid integer`. Both now render nothing
+* `<`, `<=`, `>` and `>=` only order two numbers or two strings. Any other pair, such as
+  `{% if true > 1 %}`, `{% if 'a' > nil %}`, `{% if nil <= nil %}` or `{% if list >= list %}`, is
+  false. These used to be true or false depending on the types of the values. A string against a
+  float, such as `{% if '1.5' < 0.1 %}`, renders
+  `Liquid error (line N): comparison of String with 0.1 failed`, as it already did for an integer
+* `<`, `<=`, `>` and `>=` compare two `Date`, `DateTime`, `NaiveDateTime` or `Time` values of the same type by time.
 
 # 1.5.2 (2026-12-13)
 

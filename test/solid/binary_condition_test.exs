@@ -167,8 +167,42 @@ defmodule Solid.BinaryConditionTest do
       assert eval({1, :==, "jose"}) == {:ok, false}
 
       assert eval({1.0, :<, "jose"}) == {:error, "comparison of Float with String failed"}
-      assert eval({"jose", :<, 1.0}) == {:ok, false}
+      assert eval({"jose", :<, 1.0}) == {:error, "comparison of String with 1.0 failed"}
+      assert eval({"1.5", :>=, 1.0e20}) == {:error, "comparison of String with 1.0e+20 failed"}
       assert eval({1.0, :==, "jose"}) == {:ok, false}
+    end
+
+    test "values without an order are false with <, <=, > and >=" do
+      values = [nil, true, false, [], [1], %{"a" => 1}, 1..3//1]
+      others = [1, 1.5, Decimal.new("1.5"), "a", ~D[2024-01-02]]
+
+      for v1 <- values, v2 <- values ++ others, op <- [:<, :<=, :>, :>=] do
+        assert eval({v1, op, v2}) == {:ok, false}
+        assert eval({v2, op, v1}) == {:ok, false}
+      end
+    end
+
+    test "strings compare with strings" do
+      assert eval({"a", :<, "b"}) == {:ok, true}
+      assert eval({"a", :>=, "a"}) == {:ok, true}
+      assert eval({"10", :>, "9"}) == {:ok, false}
+    end
+
+    test "dates of the same type compare chronologically" do
+      # The earlier value has the later day, hour or minute
+      for {earlier, later} <- [
+            {~D[2023-12-31], ~D[2024-01-01]},
+            {~N[2023-12-31 10:00:00], ~N[2024-01-01 09:00:00]},
+            {~U[2023-12-31 10:00:00Z], ~U[2024-01-01 09:00:00Z]},
+            {~T[09:59:00], ~T[10:00:00]}
+          ] do
+        assert eval({earlier, :<, later}) == {:ok, true}
+        assert eval({earlier, :<=, earlier}) == {:ok, true}
+        assert eval({earlier, :>, later}) == {:ok, false}
+        assert eval({later, :>=, earlier}) == {:ok, true}
+      end
+
+      assert eval({~D[2023-12-31], :<, ~U[2024-01-01 09:00:00Z]}) == {:ok, false}
     end
 
     test "decimals compare by value" do

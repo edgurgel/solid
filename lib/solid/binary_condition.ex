@@ -25,8 +25,11 @@ defmodule Solid.BinaryCondition do
   @not_equal_operators [:!=, :<>]
   @blank_literals [Blank, Empty]
   @relational_operators [:<, :<=, :>, :>=]
+  @calendar_types [Date, DateTime, NaiveDateTime, Time]
 
   @spec eval({term, Solid.Lexer.operator(), term}) :: {:ok, boolean} | {:error, binary}
+
+  def eval({v1, op, v2}) when op in @relational_operators, do: eval_order(v1, op, v2)
 
   # `blank` and `empty` are never equal to each other, nor to themselves:
   # `empty == empty` is false and `blank != blank` is true.
@@ -47,15 +50,6 @@ defmodule Solid.BinaryCondition do
       when op in @not_equal_operators and struct in @blank_literals do
     with {:ok, equal?} <- eval({literal, :==, v2}), do: {:ok, not equal?}
   end
-
-  # `blank` and `empty` have no order: `<`, `<=`, `>` and `>=` with them are false.
-  def eval({%struct{}, op, _v2})
-      when op in @relational_operators and struct in @blank_literals,
-      do: {:ok, false}
-
-  def eval({_v1, op, %struct{}})
-      when op in @relational_operators and struct in @blank_literals,
-      do: {:ok, false}
 
   def eval({v1, :==, %Empty{}}) when is_binary(v1), do: {:ok, v1 == ""}
   def eval({%Empty{}, :==, v2}) when is_binary(v2), do: {:ok, v2 == ""}
@@ -94,12 +88,6 @@ defmodule Solid.BinaryCondition do
   # a list as `[1, 2]` and a hash as `{"a"=>1}`
   def eval({v1, :contains, v2}) when is_binary(v1), do: {:ok, String.contains?(v1, to_text(v2))}
 
-  # A hash has no order. `==`, `!=` and `contains` still compare it by value below
-  def eval({v1, op, v2})
-      when op in @relational_operators and (is_map(v1) or is_map(v2)) and not is_struct(v1) and
-             not is_struct(v2),
-      do: {:ok, false}
-
   def eval({v1, :contains, v2}) when is_list(v1), do: {:ok, v2 in v1}
 
   def eval({_v1, :contains, _v2}), do: {:ok, false}
@@ -111,37 +99,39 @@ defmodule Solid.BinaryCondition do
   def eval({v1, op, %Decimal{} = v2}) when is_number(v1),
     do: compare_decimals(v1, op, v2)
 
-  def eval({%Decimal{}, op, nil}) when op in @relational_operators, do: {:ok, false}
-  def eval({nil, op, %Decimal{}}) when op in @relational_operators, do: {:ok, false}
+  def eval({v1, :==, v2}), do: {:ok, v1 == v2}
+  def eval({v1, op, v2}) when op in @not_equal_operators, do: {:ok, v1 != v2}
 
-  def eval({%Decimal{}, op, v2}) when op in @relational_operators and is_binary(v2),
+  # Only two numbers, two strings or two dates of the same type have an order. A number against
+  # a string is an error, and any other pair is false
+  defp eval_order(v1, op, v2)
+       when (is_number(v1) and is_number(v2)) or (is_binary(v1) and is_binary(v2)),
+       do: {:ok, apply(Kernel, op, [v1, v2])}
+
+  defp eval_order(%Decimal{} = v1, op, v2) when is_number(v2) or is_struct(v2, Decimal),
+    do: compare_decimals(v1, op, v2)
+
+  defp eval_order(v1, op, %Decimal{} = v2) when is_number(v1), do: compare_decimals(v1, op, v2)
+
+  defp eval_order(%type{} = v1, op, %type{} = v2) when type in @calendar_types,
+    do: {:ok, order_matches?(type.compare(v1, v2), op)}
+
+  defp eval_order(v1, _op, v2) when is_integer(v1) and is_binary(v2),
+    do: {:error, "comparison of Integer with String failed"}
+
+  defp eval_order(v1, _op, v2) when is_float(v1) and is_binary(v2),
+    do: {:error, "comparison of Float with String failed"}
+
+  defp eval_order(%Decimal{}, _op, v2) when is_binary(v2),
     do: {:error, "comparison of Decimal with String failed"}
 
-  def eval({v1, op, %Decimal{}}) when op in @relational_operators and is_binary(v1),
+  defp eval_order(v1, _op, v2) when is_binary(v1) and is_number(v2),
+    do: {:error, "comparison of String with #{to_text(v2)} failed"}
+
+  defp eval_order(v1, _op, %Decimal{}) when is_binary(v1),
     do: {:error, "comparison of String with Decimal failed"}
 
-  def eval({v1, :<=, nil}) when is_number(v1), do: {:ok, false}
-  def eval({v1, :<, nil}) when is_number(v1), do: {:ok, false}
-  def eval({nil, :>=, v2}) when is_number(v2), do: {:ok, false}
-  def eval({nil, :>, v2}) when is_number(v2), do: {:ok, false}
-
-  def eval({v1, op, v2})
-      when op in ~w(< <= > >=)a and is_binary(v1) and is_integer(v2) do
-    {:error, "comparison of String with #{v2} failed"}
-  end
-
-  def eval({v1, op, v2})
-      when op in ~w(< <= > >=)a and is_integer(v1) and is_binary(v2) do
-    {:error, "comparison of Integer with String failed"}
-  end
-
-  def eval({v1, op, v2})
-      when op in ~w(< <= > >=)a and is_float(v1) and is_binary(v2) do
-    {:error, "comparison of Float with String failed"}
-  end
-
-  def eval({v1, :<>, v2}), do: {:ok, apply(Kernel, :!=, [v1, v2])}
-  def eval({v1, op, v2}), do: {:ok, apply(Kernel, op, [v1, v2])}
+  defp eval_order(_v1, _op, _v2), do: {:ok, false}
 
   defp to_text(%Decimal{} = value), do: Solid.NumberHelper.decimal_to_string(value)
   defp to_text(value) when is_float(value), do: Solid.NumberHelper.float_to_string(value)
@@ -156,20 +146,15 @@ defmodule Solid.BinaryCondition do
   defp compare_decimals(_v1, op, %Decimal{coef: :NaN}), do: {:ok, op in @not_equal_operators}
 
   defp compare_decimals(v1, op, v2) do
-    order = Decimal.compare(to_decimal(v1), to_decimal(v2))
-
-    result =
-      case op do
-        :== -> order == :eq
-        op when op in @not_equal_operators -> order != :eq
-        :< -> order == :lt
-        :<= -> order != :gt
-        :> -> order == :gt
-        :>= -> order != :lt
-      end
-
-    {:ok, result}
+    {:ok, order_matches?(Decimal.compare(to_decimal(v1), to_decimal(v2)), op)}
   end
+
+  defp order_matches?(order, :==), do: order == :eq
+  defp order_matches?(order, op) when op in @not_equal_operators, do: order != :eq
+  defp order_matches?(order, :<), do: order == :lt
+  defp order_matches?(order, :<=), do: order != :gt
+  defp order_matches?(order, :>), do: order == :gt
+  defp order_matches?(order, :>=), do: order != :lt
 
   defp to_decimal(%Decimal{} = decimal), do: decimal
   defp to_decimal(integer) when is_integer(integer), do: Decimal.new(integer)
