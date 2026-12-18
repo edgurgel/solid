@@ -276,7 +276,7 @@ defmodule Solid.ContextTest do
 
       new_context = %Context{
         cycle_state: %{
-          "l:one,l:two,l:three" => {0, %{0 => @one, 1 => @two, 2 => @three}}
+          ~s(l:"one",l:"two",l:"three") => {0, %{0 => @one, 1 => @two, 2 => @three}}
         }
       }
 
@@ -288,13 +288,13 @@ defmodule Solid.ContextTest do
 
       context = %Context{
         cycle_state: %{
-          "l:one,l:two,l:three" => {0, %{0 => @one, 1 => @two, 2 => @three}}
+          ~s(l:"one",l:"two",l:"three") => {0, %{0 => @one, 1 => @two, 2 => @three}}
         }
       }
 
       new_context = %Context{
         cycle_state: %{
-          "l:one,l:two,l:three" => {1, %{0 => @one, 1 => @two, 2 => @three}}
+          ~s(l:"one",l:"two",l:"three") => {1, %{0 => @one, 1 => @two, 2 => @three}}
         }
       }
 
@@ -306,13 +306,13 @@ defmodule Solid.ContextTest do
 
       context = %Context{
         cycle_state: %{
-          "l:one,l:two,l:three" => {1, %{0 => @one, 1 => @two, 2 => @three}}
+          ~s(l:"one",l:"two",l:"three") => {1, %{0 => @one, 1 => @two, 2 => @three}}
         }
       }
 
       new_context = %Context{
         cycle_state: %{
-          "l:one,l:two,l:three" => {2, %{0 => @one, 1 => @two, 2 => @three}}
+          ~s(l:"one",l:"two",l:"three") => {2, %{0 => @one, 1 => @two, 2 => @three}}
         }
       }
 
@@ -324,13 +324,13 @@ defmodule Solid.ContextTest do
 
       context = %Context{
         cycle_state: %{
-          "l:one,l:two,l:three" => {2, %{0 => @one, 1 => @two, 2 => @three}}
+          ~s(l:"one",l:"two",l:"three") => {2, %{0 => @one, 1 => @two, 2 => @three}}
         }
       }
 
       new_context = %Context{
         cycle_state: %{
-          "l:one,l:two,l:three" => {0, %{0 => @one, 1 => @two, 2 => @three}}
+          ~s(l:"one",l:"two",l:"three") => {0, %{0 => @one, 1 => @two, 2 => @three}}
         }
       }
 

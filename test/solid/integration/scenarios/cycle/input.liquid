@@ -37,3 +37,7 @@ a range in an unnamed cycle; tags with the same range share state, even with var
 [{% cycle (1..2), 1 %}|{% cycle (1..2), 1 %}|{% cycle (1..2), 1 %}]
 [{% cycle (a..b), 1 %}|{% cycle (a..b), 1 %}|{% cycle (a..c), 1 %}]
 [{% cycle (1..2) %}|{% cycle "1..2", 1 %}|{% cycle "1..2", 1 %}]
+literals that print the same keep separate state:
+[{% cycle 1, 'a' %}|{% cycle '1', 'a' %}|{% cycle 1, 'a' %}]
+[{% cycle true, 'b' %}|{% cycle 'true', 'b' %}|{% cycle true, 'b' %}]
+[{% cycle (3..4), 1 %}|{% cycle ('3'..4), 1 %}]
