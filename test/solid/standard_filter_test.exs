@@ -230,6 +230,62 @@ defmodule Solid.StandardFilterTest do
              )
   end
 
+  describe "a filter that raises ArgumentError" do
+    defmodule RaisingFilters do
+      def my_escape(input), do: IO.iodata_to_binary(input)
+      def boom(_input), do: raise(ArgumentError, "boom")
+      # Same name as a standard filter
+      def upcase(_input), do: raise(ArgumentError, "custom upcase")
+    end
+
+    test "is an error and not an unknown filter" do
+      for strict_filters <- [false, true] do
+        assert {:ok, result, [%Solid.ArgumentError{message: "boom"}]} =
+                 "{{ v | boom }}"
+                 |> Solid.parse!()
+                 |> Solid.render(%{"v" => "a"},
+                   custom_filters: RaisingFilters,
+                   strict_filters: strict_filters
+                 )
+
+        assert IO.iodata_to_binary(result) == "Liquid error (line 1): boom"
+      end
+    end
+
+    test "does not output its input" do
+      hash = %{"bio" => "<script>alert(1)</script>"}
+
+      assert {:ok, result, [%Solid.ArgumentError{}]} =
+               "{{ v | my_escape }}"
+               |> Solid.parse!()
+               |> Solid.render(%{"v" => hash}, custom_filters: RaisingFilters)
+
+      refute IO.iodata_to_binary(result) =~ "<script>"
+    end
+
+    test "does not fall back to the standard filter with the same name" do
+      assert {:error, %Solid.ArgumentError{message: "custom upcase", loc: @loc}} ==
+               StandardFilter.apply("upcase", ["a"], @loc, custom_filters: RaisingFilters)
+    end
+
+    test "is an error when a function is given as custom_filters" do
+      callback = fn _filter, _args -> raise ArgumentError, "boom" end
+
+      assert {:error, %Solid.ArgumentError{message: "boom", loc: @loc}} ==
+               StandardFilter.apply("upcase", ["a"], @loc, custom_filters: callback)
+    end
+
+    test "a filter that does not exist is still unknown" do
+      for name <- ["no_such_filter_#{System.unique_integer([:positive])}", "self"] do
+        opts = [custom_filters: RaisingFilters]
+        assert {:ok, "a"} == StandardFilter.apply(name, ["a"], @loc, opts)
+
+        assert {:error, %Solid.UndefinedFilterError{filter: ^name}, "a"} =
+                 StandardFilter.apply(name, ["a"], @loc, [strict_filters: true] ++ opts)
+      end
+    end
+  end
+
   defp render_strict(template, value) do
     {:ok, result, []} =
       template |> Solid.parse!() |> Solid.render(%{"v" => value}, strict_filters: true)
