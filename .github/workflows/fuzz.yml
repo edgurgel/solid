@@ -33,9 +33,14 @@ jobs:
       matrix:
         include:
           - name: parse/1
+            slug: parse
             test: test/solid/fuzz_test.exs:fuzz parse/1 never crashes
           - name: render/2
+            slug: render
             test: test/solid/fuzz_test.exs:fuzz render/2 never crashes
+          - name: render/2 tokens
+            slug: render-tokens
+            test: test/solid/fuzz_test.exs:fuzz render/2 never crashes on tokens
 
     steps:
       - name: Checkout
@@ -86,7 +91,8 @@ jobs:
         if: failure() && steps.fuzz.conclusion == 'failure'
         uses: peter-evans/create-pull-request@v8
         with:
-          branch: fuzz/${{ matrix.name }}
+          # One branch per run, so a new crash does not replace an open PR's fixture
+          branch: fuzz/${{ matrix.slug }}-${{ github.run_id }}
           add-paths: test/fixtures/fuzz
           commit-message: "test: add failing fixture for ${{ matrix.name }}"
           title: "test: add failing fixture for ${{ matrix.name }}"

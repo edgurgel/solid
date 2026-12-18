@@ -1,0 +1,2 @@
+ex_fuzz v1
+{"{{ list | map: k: 1 }}", %{"list" => [1, 2]}, false}
