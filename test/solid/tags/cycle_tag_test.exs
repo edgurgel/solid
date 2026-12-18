@@ -84,7 +84,7 @@ defmodule Solid.Tags.CycleTagTest do
                  ["one"],
                  %Solid.Context{
                    cycle_state: %{
-                     "l:one,l:two,l:three" =>
+                     ~s(l:"one",l:"two",l:"three") =>
                        {0,
                         %{
                           0 => %Solid.Literal{loc: %Loc{column: 10, line: 1}, value: "one"},
@@ -95,5 +95,37 @@ defmodule Solid.Tags.CycleTagTest do
                  }
                }
     end
+
+    test "nil is kept as a value" do
+      assert render("{% for i in (1..4) %}{% cycle 'x', nil, 'a' %}|{% endfor %}") == "x||a|x|"
+      assert render("{% for i in (1..4) %}{% cycle nil, 'a' %}|{% endfor %}") == "|a||a|"
+    end
+
+    test "literals that print the same don't share state" do
+      assert render("{% cycle nil, 'a' %}|{% cycle '', 'a' %}|{% cycle nil, 'a' %}") == "||a"
+      assert render("{% cycle 1, 'a' %}|{% cycle '1', 'a' %}|{% cycle 1, 'a' %}") == "1|1|a"
+
+      assert render("{% cycle true, 'a' %}|{% cycle 'true', 'a' %}|{% cycle true, 'a' %}") ==
+               "true|true|a"
+    end
+
+    test "a string with a comma doesn't share state with separate values" do
+      assert render("{% cycle 'a,l:b', 'c' %}|{% cycle 'a', 'b', 'c' %}") == "a,l:b|a"
+    end
+
+    test "long strings that start the same don't share state" do
+      long = String.duplicate("x", 5000)
+
+      assert render("{% cycle '#{long}1', 'a' %}|{% cycle '#{long}2', 'a' %}") ==
+               "#{long}1|#{long}2"
+    end
+
+    test "ranges with the same bounds share state, quoted or not" do
+      assert render("{% cycle (1..2), 1 %}|{% cycle ('1'..2), 1 %}") == "1..2|1"
+    end
+  end
+
+  defp render(template) do
+    template |> Solid.parse!() |> Solid.render!(%{}) |> IO.iodata_to_binary()
   end
 end

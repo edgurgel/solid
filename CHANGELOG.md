@@ -62,6 +62,9 @@
   float, such as `{% if '1.5' < 0.1 %}`, renders
   `Liquid error (line N): comparison of String with 0.1 failed`, as it already did for an integer
 * `<`, `<=`, `>` and `>=` compare two `Date`, `DateTime`, `NaiveDateTime` or `Time` values of the same type by time.
+* Unnamed `cycle` tags no longer share their state when their values only print the same, such as
+  `nil` and `''`, or `1` and `'1'`. `{% cycle 1, 'a' %}{% cycle '1', 'a' %}` rendered `1a`, and
+  now renders `11`
 
 # 1.5.2 (2026-12-13)
 

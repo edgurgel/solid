@@ -78,9 +78,12 @@ defmodule Solid.Context do
 
   # `blank` and `empty` read as `""`, so `cycle empty, 'a'` shares the state of `cycle '', 'a'`
   defp cycle_slug(%Literal{value: %struct{}}) when struct in [Literal.Blank, Literal.Empty],
-    do: "l:"
+    do: cycle_slug(%Literal{loc: nil, value: ""})
 
-  defp cycle_slug(%Literal{value: value}), do: "l:#{value}"
+  # `inspect/2` keeps apart values that print the same, such as `nil` and `''`, or `1` and `'1'`.
+  # Without the limits, long strings that start the same would share their state
+  defp cycle_slug(%Literal{value: value}),
+    do: "l:" <> inspect(value, limit: :infinity, printable_limit: :infinity)
 
   defp cycle_slug(%Variable{} = variable) do
     # Using inspect here to include Parser.Loc and ensure variables are always different because that's how liquid treats it
@@ -103,7 +106,11 @@ defmodule Solid.Context do
   end
 
   defp range_bound_slug(%Variable{original_name: name}), do: "v:" <> name
-  defp range_bound_slug(literal), do: cycle_slug(literal)
+
+  defp range_bound_slug(%Literal{value: %struct{}}) when struct in [Literal.Blank, Literal.Empty],
+    do: "l:"
+
+  defp range_bound_slug(%Literal{value: value}), do: "l:#{value}"
 
   @doc """
   Find the current value that `cycle` must return
