@@ -51,13 +51,14 @@ defmodule Solid.StandardFilter do
     if is_function(mod_or_callback, 2) do
       mod_or_callback.(func, args)
     else
-      func = existing_function!(mod_or_callback, func)
-      {:ok, Kernel.apply(mod_or_callback, func, args)}
+      with {:ok, func} <- existing_function(mod_or_callback, func) do
+        {:ok, Kernel.apply(mod_or_callback, func, args)}
+      end
     end
   rescue
-    # Unknown function name atom or unknown function -> fallback
-    ArgumentError ->
-      :error
+    # Raised by the filter itself.
+    e in ArgumentError ->
+      {:error, %Solid.ArgumentError{message: Exception.message(e), loc: loc}}
 
     e in Solid.ArgumentError ->
       # augment error with loc
@@ -73,9 +74,11 @@ defmodule Solid.StandardFilter do
   # could otherwise raise a flaky ArgumentError for a perfectly valid filter.
   # Loading first keeps this an O(1) atom-table lookup and still never interns
   # arbitrary atoms from untrusted template input.
-  defp existing_function!(module, func) do
+  defp existing_function(module, func) do
     Code.ensure_loaded(module)
-    String.to_existing_atom(func)
+    {:ok, String.to_existing_atom(func)}
+  rescue
+    ArgumentError -> :error
   end
 
   @doc """

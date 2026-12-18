@@ -5,6 +5,11 @@
 * `url_decode` is an error when the decoded text is not valid UTF-8, as in Liquid.
   `{{ "%FF" | url_decode }}` used to output the raw byte, and now renders
   `Liquid error (line N): invalid byte sequence in UTF-8`
+* A custom filter that raises `ArgumentError` is an error, as in Liquid. It renders
+  `Liquid error (line N): ` and the exception's message. It used to be read as a filter that does
+  not exist: the input was output unchanged, so an escaping filter that raised output its input
+  unescaped, and `strict_filters: true` reported an undefined filter. A custom filter with the
+  name of a standard one no longer falls back to the standard one when it raises
 
 # 1.5.3 (2026-12-18)
 

@@ -121,6 +121,10 @@ end)
 
 The callback must return either `{:ok, value}` or `:error`.
 
+A custom filter that raises `ArgumentError` renders `Liquid error (line N): ` followed by the
+exception's message, and the error is collected. The message is not escaped, so it should not
+include untrusted input.
+
 ## Strict rendering
 
 If there are any missing variables/filters and `strict_variables: true` or `strict_filters: true` are passed as options `Solid.render/3` returns `{:error, errors, result}` where errors is the list of collected errors and `result` is the rendered template.
