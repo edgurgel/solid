@@ -1582,9 +1582,16 @@ defmodule Solid.StandardFilter do
   def url_decode(nil), do: nil
 
   def url_decode(input) do
-    input
-    |> to_str()
-    |> URI.decode_www_form()
+    result =
+      input
+      |> to_str()
+      |> URI.decode_www_form()
+
+    if String.valid?(result) do
+      result
+    else
+      raise %Solid.ArgumentError{message: "invalid byte sequence in UTF-8"}
+    end
   end
 
   @doc """

@@ -863,6 +863,14 @@ url_decode
 {{ things | url_decode }}
 {{ post | url_decode }}
 {% assign nil_result = nil | url_decode %}{% if nil_result %}truthy{% else %}falsy{% endif %}
+{{ "%C3%A9" | url_decode }}
+{{ "%" | url_decode }}
+{{ "%zz" | url_decode }}
+{{ "%FF" | url_decode }}
+{{ "a%C3" | url_decode }}
+{{ "%ED%A0%80" | url_decode }}
+{{ "%FF" | url_decode | upcase }}
+{% assign decoded = "before" %}{% assign decoded = "%FF" | url_decode %}{{ decoded }}
 
 url_encode
 
