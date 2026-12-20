@@ -32,6 +32,10 @@ defmodule Solid.GoldenLiquidTest do
     end
   end
 
+  test "every case in skips.exs is in the suite" do
+    assert Enum.reject(Map.keys(@skips.cases), &MapSet.member?(@names, &1)) == []
+  end
+
   test "every tag in skips.exs is in the suite" do
     tags = @cases |> Enum.flat_map(&(&1["tags"] || [])) |> MapSet.new()
     assert Enum.reject(Map.keys(@skips.tags), &MapSet.member?(tags, &1)) == []

@@ -205,7 +205,13 @@ defmodule Solid.StandardFilter do
   Converts a `DateTime`/`NaiveDateTime` struct into another date format.
   The input may also be a Unix timestamp or an ISO 8601 date string.
 
-  The format for this syntax is the same as `Calendar.strftime/2`.
+  The format for this syntax is the same as `Calendar.strftime/2`, plus:
+
+    * `%k` and `%l` - the hour from 0 to 23 and from 1 to 12, padded with a space
+    * `%L` and `%N` - the fraction of the second, in 3 and 9 digits. A width is the number of
+      digits, as in `%6N`
+    * `%V` - the ISO 8601 week number
+    * `%G` and `%g` - the year the ISO 8601 week belongs to, in 4 and 2 digits
 
   To get the current time, pass the special word `"now"` (or `"today"`) to `date`.
 
@@ -213,6 +219,10 @@ defmodule Solid.StandardFilter do
   "0"
   iex> Solid.StandardFilter.date("1970-01-01 00:00:01Z", "%s")
   "1"
+  iex> Solid.StandardFilter.date("2024-01-01 09:00:00Z", "%k|%l")
+  " 9| 9"
+  iex> Solid.StandardFilter.date("2024-12-30 09:00:00.005Z", "%L|%6N|%G-W%V")
+  "005|005000|2025-W01"
   """
   @spec date(term, term) :: String.t()
   def date(date, format) when format in [nil, ""] or is_struct(format, Empty), do: date
@@ -221,7 +231,7 @@ defmodule Solid.StandardFilter do
     if date_width_too_large?(format), do: raise(%Solid.ArgumentError{message: "internal"})
 
     try do
-      Calendar.strftime(date, format)
+      Calendar.strftime(date, expand_directives(format, date))
     rescue
       _ -> ""
     end
@@ -273,6 +283,60 @@ defmodule Solid.StandardFilter do
       [] -> false
     end)
   end
+
+  # Replaces the directives that `Calendar.strftime/2` does not have. `%%` is matched so that the
+  # `k` in `%%k` stays text.
+  defp expand_directives(format, date) do
+    Regex.replace(~r/%%|%([-_0]?)(\d*)([klNLVGg])/, format, fn
+      "%%", _, _, _ -> "%%"
+      _, flag, width, directive -> expand_directive(directive, flag, width, date)
+    end)
+  end
+
+  # The hour is padded with a space, unless the directive has its own padding flag
+  defp expand_directive("k", "", width, _date), do: "%_#{width}H"
+  defp expand_directive("k", flag, width, _date), do: "%#{flag}#{width}H"
+  defp expand_directive("l", "", width, _date), do: "%_#{width}I"
+  defp expand_directive("l", flag, width, _date), do: "%#{flag}#{width}I"
+
+  # The width is the number of digits after the decimal point, and a padding flag has no effect
+  defp expand_directive("N", _flag, width, date), do: fraction(date, width_or(width, 9))
+  defp expand_directive("L", _flag, width, date), do: fraction(date, width_or(width, 3))
+
+  defp expand_directive("V", flag, width, date) do
+    {_year, week} = iso_week(date)
+    pad_number(week, flag, width_or(width, 2))
+  end
+
+  defp expand_directive("G", flag, width, date) do
+    {year, _week} = iso_week(date)
+    pad_number(year, flag, width_or(width, 4))
+  end
+
+  defp expand_directive("g", flag, width, date) do
+    {year, _week} = iso_week(date)
+    pad_number(rem(year, 100), flag, width_or(width, 2))
+  end
+
+  defp fraction(%{microsecond: {microsecond, _precision}}, digits) do
+    microsecond
+    |> pad_number("0", 6)
+    |> String.pad_trailing(digits, "0")
+    |> binary_part(0, digits)
+  end
+
+  defp iso_week(%{year: year, month: month, day: day}),
+    do: :calendar.iso_week_number({year, month, day})
+
+  defp pad_number(number, "-", _width), do: Integer.to_string(number)
+
+  defp pad_number(number, flag, width) do
+    padding = if flag == "_", do: " ", else: "0"
+    number |> Integer.to_string() |> String.pad_leading(width, padding)
+  end
+
+  defp width_or("", default), do: default
+  defp width_or(width, _default), do: String.to_integer(width)
 
   @doc """
   Allows you to specify a fallback in case a value doesn’t exist.

@@ -25,6 +25,67 @@ defmodule Solid.StandardFilterTest do
     end
   end
 
+  describe "date with %k and %l" do
+    test "pads the hour with a space" do
+      assert StandardFilter.date(~N[2024-01-01 09:00:00], "%k|%l") == " 9| 9"
+      assert StandardFilter.date(~N[2024-01-01 21:00:00], "%k|%l") == "21| 9"
+      assert StandardFilter.date(~N[2024-01-01 00:00:00], "%k|%l") == " 0|12"
+    end
+
+    test "keeps a padding flag and a width" do
+      date = ~N[2024-01-01 09:00:00]
+      assert StandardFilter.date(date, "%-k|%0k|%_k") == "9|09| 9"
+      assert StandardFilter.date(date, "%5l|%05l|%_5l") == "    9|00009|    9"
+    end
+
+    test "an escaped percent sign is text" do
+      assert StandardFilter.date(~N[2024-01-01 09:00:00], "%%k|%%%k|k l") == "%k|% 9|k l"
+    end
+
+    test "is an error above a width of 1000" do
+      assert {:error, %Solid.ArgumentError{message: "internal"}} =
+               StandardFilter.apply("date", [0, "%1001k"], @loc, [])
+    end
+  end
+
+  describe "date with %N and %L" do
+    @date ~U[2021-01-03 09:05:00.012345Z]
+
+    test "renders the fraction of the second" do
+      assert StandardFilter.date(@date, "%N|%L") == "012345000|012"
+      assert StandardFilter.date(~U[2021-01-03 09:05:00Z], "%N|%L") == "000000000|000"
+    end
+
+    test "a width is the number of digits, with or without a padding flag" do
+      assert StandardFilter.date(@date, "%1N|%3N|%6L|%12N") == "0|012|012345|012345000000"
+      assert StandardFilter.date(@date, "%-N|%_3N|%03N|%-L") == "012345000|012|012|012"
+      assert byte_size(StandardFilter.date(@date, "%1000N")) == 1000
+    end
+
+    test "an escaped percent sign is text" do
+      assert StandardFilter.date(@date, "%%N|%%%L") == "%N|%012"
+    end
+  end
+
+  describe "date with %V, %G and %g" do
+    test "uses the year the week belongs to" do
+      assert StandardFilter.date(~D[2024-12-30], "%V %G %g") == "01 2025 25"
+      assert StandardFilter.date(~D[2021-01-01], "%V %G %g") == "53 2020 20"
+      assert StandardFilter.date(~D[2005-01-03], "%V %G %g") == "01 2005 05"
+    end
+
+    test "supports padding flags and widths" do
+      assert StandardFilter.date(~D[2005-01-03], "%-V|%_V|%4V|%_4V|%-4V") == "1| 1|0001|   1|1"
+
+      assert StandardFilter.date(~D[2005-01-03], "%6G|%_6G|%-g|%_g|%4g") ==
+               "002005|  2005|5| 5|0005"
+    end
+
+    test "renders nothing without a date" do
+      assert StandardFilter.date(~T[09:00:00], "%V") == ""
+    end
+  end
+
   describe "string filters on structs" do
     test "decimals use their text form" do
       assert StandardFilter.append(Decimal.new("1995"), "cm3") == "1995.0cm3"

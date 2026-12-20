@@ -14,10 +14,10 @@ in `test/golden_liquid` (the commit is in `VERSION`). It runs with `mix test`; `
 runs only this suite.
 
 Every case runs, and a case Solid does not pass fails with its template, data, expected and actual
-output. Only two kinds of case are skipped:
+output. Only these cases are skipped:
 
-- Cases with a tag listed in `test/golden_liquid/skips.exs`, for features Solid does not implement,
-  such as `include`.
+- Cases listed in `test/golden_liquid/skips.exs` with a reason: by tag, for features Solid does not
+  implement, such as `include`, or by name.
 - A lax case with a twin named `"<name>, strict2"`: Solid parses strictly and follows the twin.
 
 To move to a newer suite, run `mix golden.update` (or `mix golden.update <ref>`), then

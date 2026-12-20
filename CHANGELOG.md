@@ -13,6 +13,9 @@
 * `strip_html` no longer takes quadratic time on tags, comments, `<script>` or `<style>` that are
   never closed. 40 KB of `<` took seconds and now takes less than a millisecond. The output is the
   same
+* `date` supports `%k` and `%l` (the hour padded with a space), `%L` and `%N` (the fraction of the
+  second), and `%V`, `%G` and `%g` (the ISO 8601 week and its year). A format with any of them used
+  to render nothing
 
 # 1.5.3 (2026-12-18)
 

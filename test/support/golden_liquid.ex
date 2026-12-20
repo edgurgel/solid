@@ -6,8 +6,8 @@ defmodule Solid.GoldenLiquid do
   A case passes when the output is `result` (or one of `results`), or, when the
   case is `invalid`, when Solid reports a parse or render error.
 
-  Tags whose cases are skipped are listed in `test/golden_liquid/skips.exs`.
-  See `skip/3` for how cases are matched.
+  Skipped cases are listed in `test/golden_liquid/skips.exs`, by tag or by name.
+  See `skip/3` for how they are matched.
   """
 
   @dir "test/golden_liquid"
@@ -40,9 +40,9 @@ defmodule Solid.GoldenLiquid do
   @doc """
   How a case is treated, given every case name in the suite:
 
-    * `{:skip, reason}` - not run. A case with a tag listed under `tags`, or
-      a lax case with a twin named `"<name>, strict2"`: Solid follows the
-      strict one
+    * `{:skip, reason}` - not run. A case with a tag listed under `tags`, a
+      case listed under `cases`, or a lax case with a twin named
+      `"<name>, strict2"`: Solid follows the strict one
     * `:run` - must pass
   """
   def skip(test, names, skips) do
@@ -51,6 +51,9 @@ defmodule Solid.GoldenLiquid do
     cond do
       tag ->
         {:skip, "#{tag}: #{skips.tags[tag]}"}
+
+      reason = skips.cases[test["name"]] ->
+        {:skip, reason}
 
       MapSet.member?(names, test["name"] <> ", strict2") ->
         {:skip, "Solid parses strictly, see \"#{test["name"]}, strict2\""}
