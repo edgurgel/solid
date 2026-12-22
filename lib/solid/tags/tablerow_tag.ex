@@ -132,6 +132,10 @@ defmodule Solid.Tags.TablerowTag do
         {:skip, context} ->
           {"", context}
 
+        # The error is in the context already
+        {:error, %Solid.ArgumentError{} = exception, context} ->
+          {Exception.message(exception), context}
+
         {:error, message, context} ->
           exception = %Solid.ArgumentError{loc: tag.loc, message: message}
           context = Solid.Context.put_errors(context, exception)
@@ -231,8 +235,12 @@ defmodule Solid.Tags.TablerowTag do
     end
 
     defp enumerable(enumerable, context, options) do
-      {:ok, enumerable, context} = Argument.get(enumerable, context, [], options)
+      with {:ok, enumerable, context} <- Argument.fetch(enumerable, context, [], options) do
+        iterable(enumerable, context)
+      end
+    end
 
+    defp iterable(enumerable, context) do
       case enumerable do
         falsy when falsy in [nil, false] ->
           {:skip, context}

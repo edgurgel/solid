@@ -230,3 +230,15 @@ Negative offset and limit
 [{% for false in array limit: 2 %}{% if false %}truthy{% else %}falsy{% endif %} {% endfor %}]
 [{% for empty in array limit: 2 %}{% if empty == 1 %}one{% endif %}{% if var_empty_string == empty %}e{% endif %} {% endfor %}]
 [{% for blank in array limit: 2 %}{% if blank == 1 %}one{% endif %}{% if var_empty_string == blank %}b{% endif %} {% endfor %}]
+
+Float range bounds
+
+[{% for i in (var_float..4) %}{{ i }} {% else %}else{% endfor %}]
+[{% for i in (0..var_float) %}{{ i }} {% endfor %}]
+[{% for i in (0.5..var_number) %}{{ i }} {% endfor %}]
+[{% for i in (1.5..4.5) %}{{ i }} {% endfor %}]
+[{% assign half = var_number | divided_by: 2.0 %}{% for i in (1..half) %}{{ i }} {% endfor %}]
+[{% assign range = (1..var_float) %}{{ range }}]
+[{{ (var_float..4) }}]
+[{{ (var_float..4) | join: "-" }}]
+[{% tablerow i in (var_float..4) %}{{ i }}{% endtablerow %}]

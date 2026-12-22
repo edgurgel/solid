@@ -264,6 +264,15 @@ defmodule Solid.Tags.TablerowTagTest do
                ~s(<tr class="row1">\n<td class="col1">1</td></tr>\n)
     end
 
+    test "a float from a variable as a range bound renders an error" do
+      assert {:ok, result, [%Solid.ArgumentError{message: "invalid integer"}]} =
+               "{% tablerow i in (1..n) %}{{ i }}{% endtablerow %}"
+               |> Solid.parse!()
+               |> Solid.render(%{"n" => 2.5})
+
+      assert IO.iodata_to_binary(result) == "Liquid error (line 1): invalid integer"
+    end
+
     test "a literal is a valid loop variable name" do
       template = "{% tablerow true in s %}{{ true }}{% endtablerow %}"
 

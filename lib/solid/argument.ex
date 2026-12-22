@@ -206,23 +206,31 @@ defmodule Solid.Argument do
   end
 
   @doc """
-  Like `get/4`, but tells a filter that fails apart from a value.
+  Like `get/4`, but tells a filter or a range that fails apart from a value.
 
-  When a filter fails, the error is put in the context and `{:error, exception, context}` is
-  returned. `get/4` uses the error message as the value instead, which is what an output
-  renders.
+  When a filter or a range fails, the error is put in the context and
+  `{:error, exception, context}` is returned. `get/4` uses the error message as the value
+  instead, which is what an output renders.
   """
   @spec fetch(t, Context.t(), [Filter.t()], Keyword.t()) ::
           {:ok, term, Context.t()} | {:error, Exception.t(), Context.t()}
   def fetch(arg, context, filters, opts \\ []) do
-    {value, context} = resolve(arg, context, opts)
-    apply_filters(value, filters, context, opts)
+    case resolve(arg, context, opts) do
+      {:ok, value, context} ->
+        apply_filters(value, filters, context, opts)
+
+      {:error, exception, context} ->
+        {:error, exception, Context.put_errors(context, exception)}
+    end
   end
 
   defp resolve(arg, context, opts) do
     case do_get(arg, context, opts) do
       {:ok, value, context} ->
-        {value, context}
+        {:ok, value, context}
+
+      {:error, %Solid.ArgumentError{} = exception, context} ->
+        {:error, exception, context}
 
       {:error, {:not_found, key}, context} ->
         context =
@@ -236,7 +244,7 @@ defmodule Solid.Argument do
             context
           end
 
-        {nil, context}
+        {:ok, nil, context}
 
       {:error, {{:protocol_not_implemented, mod}, key}, context} ->
         context =
@@ -251,7 +259,7 @@ defmodule Solid.Argument do
             context
           end
 
-        {nil, context}
+        {:ok, nil, context}
     end
   end
 
@@ -271,19 +279,21 @@ defmodule Solid.Argument do
     {:ok, start, context} = get(range.start, context, [], options)
     {:ok, finish, context} = get(range.finish, context, [], options)
 
-    start =
-      case to_integer(start) do
-        {:ok, integer} -> integer
-        _ -> 0
-      end
+    # A float is truncated only when both bounds are literals: `(1.4..5)` is `(1..5)`
+    literal? = match?(%{start: %Literal{}, finish: %Literal{}}, range)
 
-    finish =
-      case to_integer(finish) do
-        {:ok, integer} -> integer
-        _ -> 0
-      end
+    if not literal? and (is_float(start) or is_float(finish)) do
+      {:error, %Solid.ArgumentError{loc: range.loc, message: "invalid integer"}, context}
+    else
+      {:ok, range_bound(start)..range_bound(finish)//1, context}
+    end
+  end
 
-    {:ok, start..finish//1, context}
+  defp range_bound(value) do
+    case to_integer(value) do
+      {:ok, integer} -> integer
+      _ -> 0
+    end
   end
 
   defp apply_filters(input, nil, context, _opts), do: {:ok, input, context}
