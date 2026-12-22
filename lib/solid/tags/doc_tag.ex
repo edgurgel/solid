@@ -18,7 +18,7 @@ defmodule Solid.Tags.DocTag do
   parse tree.
   """
 
-  alias Solid.{Lexer, Parser}
+  alias Solid.Parser
 
   @enforce_keys [:loc, :text]
   defstruct [:loc, :text]
@@ -33,18 +33,14 @@ defmodule Solid.Tags.DocTag do
   end
 
   def parse("doc", loc, tag_context) do
-    with {:ok, tokens, context} <- Lexer.tokenize_tag_end(tag_context),
-         :ok <- expect_no_arguments(tokens),
-         {:ok, text, context} <- body(context, untrimmed_body_start(tag_context)) do
+    with {:ok, markup, context} <-
+           Parser.parse_markup(tag_context, :malformed, &Parser.expect_end/1),
+         start =
+           if(markup == :malformed, do: context.rest, else: untrimmed_body_start(tag_context)),
+         {:ok, text, context} <- body(context, start) do
       {:ok, %__MODULE__{loc: loc, text: text}, context}
-    else
-      {:error, reason, _rest, loc} -> {:error, reason, loc}
-      error -> error
     end
   end
-
-  defp expect_no_arguments([{:end, _}]), do: :ok
-  defp expect_no_arguments(tokens), do: {:error, "Unexpected token", Parser.meta_head(tokens)}
 
   # The text right after `{% doc %}`, including the whitespace that `{% doc -%}`
   # trims. The tag has no arguments, so it ends at the first `%}`.
@@ -59,14 +55,15 @@ defmodule Solid.Tags.DocTag do
     case :binary.match(context.rest, "{%") do
       :nomatch ->
         context = Parser.skip(context, byte_size(context.rest))
-        {:error, "Doc tag not terminated", %{line: context.line, column: context.column}}
+        Parser.unclosed(context, "Doc tag not terminated")
 
       {pos, 2} ->
         tag_context = Parser.skip(context, pos)
 
         case Parser.maybe_tokenize_tag(["doc", "enddoc"], tag_context) do
           {:tag, "enddoc", tokens, after_tag} ->
-            with :ok <- expect_no_arguments(tokens) do
+            with {:ok, _, after_tag} <-
+                   Parser.recover(Parser.expect_end(tokens), nil, after_tag) do
               body_size = byte_size(start) - byte_size(tag_context.rest)
               {:ok, binary_part(start, 0, body_size), after_tag}
             end

@@ -82,8 +82,8 @@ defmodule Solid.Tags.DocTagTest do
     end
 
     test "error not terminated" do
-      assert parse(~s<{% doc %}hello {% enddocs %}>) ==
-               {:error, "Doc tag not terminated", %{line: 1, column: 29}}
+      assert {:error, "Doc tag not terminated", %Solid.ParserContext{}, %{line: 1, column: 29}} =
+               parse(~s<{% doc %}hello {% enddocs %}>)
     end
 
     test "error doc arguments" do
@@ -92,8 +92,8 @@ defmodule Solid.Tags.DocTagTest do
     end
 
     test "error enddoc arguments" do
-      assert parse(~s<{% doc %}x{% enddoc hello %}>) ==
-               {:error, "Unexpected token", %{line: 1, column: 21}}
+      assert {:error, "Unexpected token", %ParserContext{}, %{line: 1, column: 21}} =
+               parse(~s<{% doc %}x{% enddoc hello %}>)
     end
 
     test "error nested doc" do

@@ -33,15 +33,10 @@ defmodule Solid.Tags.ForTag do
 
   @impl true
   def parse("for", loc, context) do
-    with {:ok, tokens, context} <- Solid.Lexer.tokenize_tag_end(context),
-         {:ok, variable, tokens} <- Variable.parse_name(tokens),
-         {:ok, tokens} <- consume_in(tokens),
-         {:ok, enumerable, tokens} <- Argument.parse(tokens),
-         {:ok, reversed, tokens} <- parse_reversed(tokens),
-         {:ok, parameters, tokens} <- parse_parameters(tokens),
-         {:end, [{:end, _}]} <- {:end, tokens},
+    with {:ok, {variable, enumerable, reversed, parameters}, context} <-
+           Parser.parse_markup(context, {nil, nil, false, %{}}, &parse_header/1),
          {:ok, body, tag_name, _tokens, context} <-
-           Parser.parse_until(context, ~w(else endfor), "Expected endfor"),
+           Parser.parse_block(context, ~w(else endfor), "Expected endfor"),
          {:ok, else_body, context} <- parse_else_body(tag_name, context) do
       tag = %__MODULE__{
         loc: loc,
@@ -54,9 +49,17 @@ defmodule Solid.Tags.ForTag do
       }
 
       {:ok, remove_blank_text_if_blank(tag), context}
-    else
-      {:end, tokens} -> {:error, "Unexpected token", Parser.meta_head(tokens)}
-      error -> error
+    end
+  end
+
+  defp parse_header(tokens) do
+    with {:ok, variable, tokens} <- Variable.parse_name(tokens),
+         {:ok, tokens} <- consume_in(tokens),
+         {:ok, enumerable, tokens} <- Argument.parse(tokens),
+         {:ok, reversed, tokens} <- parse_reversed(tokens),
+         {:ok, parameters, tokens} <- parse_parameters(tokens),
+         {:ok, _} <- Parser.expect_end(tokens) do
+      {:ok, {variable, enumerable, reversed, parameters}}
     end
   end
 
@@ -83,7 +86,7 @@ defmodule Solid.Tags.ForTag do
 
   defp parse_else_body("else", context) do
     with {:ok, result, _tag_name, _tokens, context} <-
-           Parser.parse_until(context, "endfor", "Expected endfor") do
+           Parser.parse_block(context, "endfor", "Expected endfor") do
       {:ok, result, context}
     end
   end

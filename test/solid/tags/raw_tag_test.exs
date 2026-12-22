@@ -38,8 +38,8 @@ defmodule Solid.Tags.RawTagTest do
     test "raw tag not closed" do
       template = ~s<{% raw %} {{ yo }} {% end %}>
 
-      assert parse(template) ==
-               {:error, "Raw tag not terminated", %{column: 29, line: 1}}
+      assert {:error, "Raw tag not terminated", %Solid.ParserContext{}, %{column: 29, line: 1}} =
+               parse(template)
     end
 
     test "raw tag extra tokens" do
@@ -51,7 +51,8 @@ defmodule Solid.Tags.RawTagTest do
     test "raw tag unexpected character" do
       template = ~s<{% raw arg1 - 1 %} {{ yo }} {% endraw %}>
 
-      assert parse(template) == {:error, "Unexpected character '-'", %{column: 13, line: 1}}
+      assert {:error, "Unexpected character '-'", "- 1 %}" <> _, %{column: 13, line: 1}} =
+               parse(template)
     end
   end
 

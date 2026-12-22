@@ -14,14 +14,17 @@ defmodule Solid.Tags.CaptureTag do
 
   @impl true
   def parse("capture", loc, context) do
-    with {:ok, tokens, context} <- Solid.Lexer.tokenize_tag_end(context),
-         {:ok, argument, [{:end, _}]} <- Argument.parse(tokens),
+    with {:ok, argument, context} <- Parser.parse_markup(context, nil, &parse_argument/1),
          {:ok, body, _tag, _tokens, context} <-
-           Parser.parse_until(context, "endcapture", "Expected endcapture") do
+           Parser.parse_block(context, "endcapture", "Expected endcapture") do
       {:ok, %__MODULE__{loc: loc, argument: argument, body: body}, context}
-    else
-      {:ok, _, tokens} -> {:error, "Unexpected token", Parser.meta_head(tokens)}
-      error -> error
+    end
+  end
+
+  defp parse_argument(tokens) do
+    with {:ok, argument, tokens} <- Argument.parse(tokens),
+         {:ok, _} <- Parser.expect_end(tokens) do
+      {:ok, argument}
     end
   end
 

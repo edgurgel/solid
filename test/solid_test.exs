@@ -82,10 +82,9 @@ defmodule SolidTest do
                      text: "{% unknown %}"
                    },
                    %Solid.ParserError{
-                     meta: %{column: 1, line: 6},
-                     reason:
-                       "Expected one of 'elsif', 'else', 'endif' tags. Got: Unexpected tag 'endunless'",
-                     text: "{% endunless % }"
+                     meta: %{column: 1, line: 5},
+                     reason: "Expected 'endif'",
+                     text: "{% if true %}"
                    },
                    %Solid.ParserError{
                      meta: %{column: 1, line: 6},

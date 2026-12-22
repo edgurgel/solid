@@ -23,7 +23,9 @@ defmodule Solid.Tags.CommentTagTest do
 
     test "error" do
       template = ~s<{% comment %}>
-      assert parse(template) == {:error, "Comment tag not terminated", %{column: 14, line: 1}}
+
+      assert {:error, "Comment tag not terminated", %Solid.ParserContext{},
+              %{column: 14, line: 1}} = parse(template)
     end
 
     test "endcomment with whitespace control trims what follows" do

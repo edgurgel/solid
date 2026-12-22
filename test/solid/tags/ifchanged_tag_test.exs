@@ -56,7 +56,9 @@ defmodule Solid.Tags.IfchangedTagTest do
 
     test "missing endifchanged" do
       template = ~s<{% ifchanged %}x>
-      assert parse(template) == {:error, "Expected 'endifchanged'", %{column: 17, line: 1}}
+
+      assert {:error, "Expected 'endifchanged'", %Solid.ParserContext{}, %{column: 17, line: 1}} =
+               parse(template)
     end
 
     test "nested liquid tag must close on the same line" do

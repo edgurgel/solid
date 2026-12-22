@@ -1,5 +1,16 @@
 # Unreleased
 
+## Features
+
+* `Solid.Parser.parse_block/3` parses the body of a custom block tag. It finds every error in the
+  body and takes linear time on blocks that are never closed, as the built-in tags do. A missing
+  end tag is `{:error, reason, context, loc}`, which the tag should return as it is
+
+## Deprecations
+
+* `Solid.Parser.parse_until/3` still works as before, but `Solid.Parser.parse_block/3` should be
+  used instead. It does not give a compile warning
+
 ## Bug fixes
 
 * `url_decode` is an error when the decoded text is not valid UTF-8, as in Liquid.
@@ -13,6 +24,18 @@
 * `strip_html` no longer takes quadratic time on tags, comments, `<script>` or `<style>` that are
   never closed. 40 KB of `<` took seconds and now takes less than a millisecond. The output is the
   same
+* Parsing no longer takes quadratic time and memory on built-in block tags that are never closed. 4,000
+  copies of `{% unless x %}` took about a minute and now take milliseconds
+* An error inside a block no longer hides the block's end tag. `{% if y %}{{ a | }}{% endif %}`
+  used to report the error twice, once as `Expected one of 'elsif', 'else', 'endif' tags. Got: ...`,
+  and then a false `Unexpected tag 'endif'`. It now reports only `Filter expected`
+* A malformed opening tag no longer makes its end tag unexpected. `{% if %}x{% endif %}` used to
+  report `Argument expected` and a false `Unexpected tag 'endif'`. It now reports only the first
+* An end tag closes its block even if a block inside it is open. `{% for i in z %}{% if i %}{% endfor %}`
+  reports only the `if`, as `Expected 'endif'`
+* A block that is never closed is reported at its opening tag and not at the end of the template.
+  This applies to custom block tags too
+* Parse errors are sorted by their position in the template
 
 # 1.5.3 (2026-12-18)
 

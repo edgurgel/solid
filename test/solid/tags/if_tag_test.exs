@@ -292,16 +292,15 @@ defmodule Solid.Tags.IfTagTest do
       {% endif %}
       """
 
-      assert parse(template) == {
-               :error,
-               "Expected 'endunless' tag. Got: Unexpected tag 'endif'",
-               %{column: 1, line: 3}
-             }
+      assert {:error, "Unexpected tag 'endif'", %Solid.ParserContext{}, %{column: 1, line: 3}} =
+               parse(template)
     end
 
     test "error missing endif" do
       template = ~s<{% if true == false and 1 %} letter b {{ var }}>
-      assert parse(template) == {:error, "Expected 'endif'", %{column: 48, line: 1}}
+
+      assert {:error, "Expected 'endif'", %Solid.ParserContext{}, %{column: 48, line: 1}} =
+               parse(template)
     end
 
     test "unexpected tag after else" do
@@ -311,11 +310,8 @@ defmodule Solid.Tags.IfTagTest do
       {% endunless %}
       """
 
-      assert parse(template) == {
-               :error,
-               "Expected 'endif' tag. Got: Unexpected tag 'endunless'",
-               %{column: 1, line: 3}
-             }
+      assert {:error, "Unexpected tag 'endunless'", %Solid.ParserContext{}, %{column: 1, line: 3}} =
+               parse(template)
     end
 
     test "if with empty bodies no Text entries" do
@@ -382,11 +378,8 @@ defmodule Solid.Tags.IfTagTest do
       {%%}
       """
 
-      assert parse(template) == {
-               :error,
-               "Expected one of 'elsif', 'else', 'endif' tags. Got: Empty tag name",
-               %{column: 3, line: 2}
-             }
+      assert {:error, "Empty tag name", %Solid.ParserContext{}, %{column: 3, line: 2}} =
+               parse(template)
     end
   end
 

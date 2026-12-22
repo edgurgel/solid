@@ -18,102 +18,257 @@ defmodule Solid.Parser do
   """
   @spec parse(binary, keyword) :: {:ok, parse_tree} | {:error, errors}
   def parse(text, opts \\ []) do
-    tags = Keyword.get(opts, :tags)
+    context = %ParserContext{
+      rest: text,
+      line: 1,
+      column: 1,
+      mode: :normal,
+      tags: Keyword.get(opts, :tags),
+      opts: opts,
+      patterns: compile_patterns(),
+      errors: []
+    }
 
-    parse(
-      %ParserContext{
-        rest: text,
-        line: 1,
-        column: 1,
-        mode: :normal,
-        tags: tags,
-        opts: opts,
-        patterns: compile_patterns()
-      },
-      [],
-      []
-    )
-  end
+    case parse_entries(context, []) do
+      {entries, []} ->
+        {:ok, entries}
 
-  defp parse(%ParserContext{rest: "", mode: :normal}, acc, errors) do
-    case {acc, errors} do
-      {acc, []} -> {:ok, Enum.reverse(acc)}
-      {_, errors} -> {:error, Enum.reverse(errors)}
+      {_entries, errors} ->
+        errors =
+          errors
+          |> Enum.reverse()
+          |> Enum.uniq()
+          |> Enum.sort_by(fn {_reason, loc} -> {loc[:line], loc[:column]} end)
+
+        {:error, errors}
     end
   end
 
-  defp parse(context, acc, errors) do
-    case parse_liquid_entry(context) do
-      {:ok, result, context} ->
-        acc = result ++ acc
-        parse(context, acc, errors)
+  defp parse_entries(context, acc) do
+    case parse_entry(context) do
+      :ok -> {Enum.reverse(acc), context.errors}
+      {:ok, result, context} -> parse_entries(context, result ++ acc)
+      {:error, reason, loc, context} -> parse_entries(add_error(context, reason, loc), acc)
+    end
+  end
 
-      {:error, reason, loc, context} ->
-        errors = [{reason, loc} | errors]
-        parse(context, acc, errors)
+  defp add_error(context, reason, loc), do: %{context | errors: [{reason, loc} | context.errors]}
 
-      :ok ->
-        case {acc, errors} do
-          {acc, []} -> {:ok, Enum.reverse(acc)}
-          {_, errors} -> {:error, Enum.reverse(errors)}
+  @doc """
+  Parses the body of a block tag, up to one of the `tags`
+
+  For example, the tag that parses this block:
+
+      {% if true %} Text {{ object }} {% endif %}
+
+  calls `parse_block(context, "endif", "Expected endif")` after its opening tag.
+
+  If one of the tags is found, it returns what was parsed before it, the name of
+  the tag, its tokens and the context after it.
+
+  An entry that fails to parse does not end the block. Its error is kept in the
+  returned context, so a tag must build the context it returns from this one.
+
+  If none of the tags is found, it returns `{:error, reason, context, loc}`. `loc`
+  is the location of the opening tag and `context` is where the block stopped. A
+  tag should return this error as it is, and parsing continues from `context`. If
+  the tag returns `{:error, reason, loc}` instead, the body is parsed again, which
+  takes exponential time when such blocks are nested. The same applies to any
+  other error that a tag finds after its body.
+
+  Errors are only kept while `parse/2` runs and outside of `parse_until/3`.
+  Elsewhere the first error in the body is returned, in the same format.
+  """
+  @spec parse_block(ParserContext.t(), tags :: [binary] | binary, reason :: binary) ::
+          {:ok, parse_tree, binary, Lexer.tokens(), ParserContext.t()}
+          | {:error, binary, ParserContext.t(), Lexer.loc()}
+  def parse_block(context, tags, reason) do
+    tags = List.wrap(tags)
+
+    block = %{
+      tags: tags,
+      reason: reason,
+      mode: context.mode,
+      enclosing: context.end_tags
+    }
+
+    parse_body(%{context | end_tags: add_end_tags(context, tags)}, block, [])
+  end
+
+  defp parse_body(context, block, acc) do
+    expected_mode = block.mode
+
+    case maybe_tokenize_tag(block.tags, context) do
+      {:tag, tag_name, tokens, %ParserContext{mode: ^expected_mode} = context} ->
+        {:ok, Enum.reverse(acc), tag_name, tokens, %{context | end_tags: block.enclosing}}
+
+      # Must end on the same mode it started as a liquid tag cant
+      # end a block started outside the liquid tag and vice-versa. Not allowed:
+      #
+      # {% if true %}
+      # {% liquid
+      #   endif
+      # %}
+      #
+      # When errors are collected, that `endif` is one more unexpected tag and
+      # the block stays open
+      {:tag, _tag_name, _tokens, %ParserContext{errors: nil} = context} ->
+        unclosed(context, block.reason)
+
+      _ ->
+        case parse_entry(context) do
+          :ok ->
+            unclosed(context, block.reason)
+
+          {:ok, result, context} ->
+            continue_block(context, block, result ++ acc)
+
+          {:error, error, loc, %ParserContext{errors: nil} = context} ->
+            {:error, error, context, loc}
+
+          {:error, error, loc, next_context} ->
+            # The `endfor` closes the `for`, so it is the `if` that has no end:
+            #
+            # {% for i in list %}{% if i %}{% endfor %}
+            if end_tag?(context, block.enclosing) do
+              unclosed(context, block.reason)
+            else
+              next_context |> add_error(error, loc) |> continue_block(block, acc)
+            end
         end
+    end
+  end
+
+  # A block opened inside a `{% liquid %}` tag must close before that
+  # tag ends. Not allowed:
+  #
+  # {% liquid if true %}
+  # {% liquid endif %}
+  defp continue_block(
+         %ParserContext{mode: :normal} = context,
+         %{mode: :liquid_tag} = block,
+         _acc
+       ),
+       do: unclosed(context, block.reason)
+
+  defp continue_block(context, block, acc), do: parse_body(context, block, acc)
+
+  # Each name is kept once, so the list stays short however deep the blocks are
+  defp add_end_tags(%ParserContext{mode: mode, end_tags: {mode, enclosing}}, tags),
+    do: {mode, Enum.reduce(tags, enclosing, &if(&1 in &2, do: &2, else: [&1 | &2]))}
+
+  # A block inside a `{% liquid %}` tag can't see the end tags outside of it
+  defp add_end_tags(%ParserContext{mode: mode}, tags), do: {mode, tags}
+
+  defp end_tag?(%ParserContext{mode: mode} = context, {mode, [_ | _] = names}),
+    do: match?({:ok, _, _}, Lexer.tokenize_tag_start(context, allowed_tag_names: names))
+
+  defp end_tag?(_context, _end_tags), do: false
+
+  @doc false
+  # The error of a block that stopped at `context` without its end tag. It points
+  # to the tag that opened the block
+  @spec unclosed(ParserContext.t(), binary) ::
+          {:error, binary, ParserContext.t(), Lexer.loc()}
+  def unclosed(context, reason) do
+    loc = context.tag_loc || %{line: context.line, column: context.column}
+    {:error, reason, context, loc}
+  end
+
+  @doc false
+  # Parses the rest of an opening tag: `fun` gets its tokens and returns
+  # `{:ok, markup}` or an error. If the tag is malformed, its error is added to
+  # the context and `default` is returned as the markup. The tag can then parse
+  # its body, so its end tag is not reported as unexpected. The resulting tag is
+  # never rendered, as the template has an error
+  @spec parse_markup(
+          ParserContext.t(),
+          default,
+          (Lexer.tokens() -> {:ok, markup} | {:error, binary, Lexer.loc()})
+        ) ::
+          {:ok, markup | default, ParserContext.t()}
+          | {:error, binary, Lexer.loc()}
+          | {:error, binary, binary, Lexer.loc()}
+        when default: term, markup: term
+  def parse_markup(context, default, fun) do
+    case Lexer.tokenize_tag_end(context) do
+      {:ok, tokens, %ParserContext{errors: nil} = context} ->
+        with {:ok, markup} <- fun.(tokens), do: {:ok, markup, context}
+
+      {:ok, tokens, context} ->
+        recover(fun.(tokens), default, context)
+
+      # The template ended inside the tag: there is no body
+      {:error, _reason, "", _loc} = error ->
+        error
+
+      {:error, _reason, _rest, _loc} = error when context.errors == nil ->
+        error
+
+      {:error, reason, rest, loc} ->
+        context =
+          %{context | rest: rest, line: loc.line, column: loc.column}
+          |> add_error(reason, loc)
+          |> skip_malformed_tag()
+
+        {:ok, default, context}
+    end
+  end
+
+  @doc false
+  # As `parse_markup/3`, for an error found by a block tag after its body
+  @spec recover({:ok, markup} | {:error, binary, Lexer.loc()}, default, ParserContext.t()) ::
+          {:ok, markup | default, ParserContext.t()}
+          | {:error, binary, ParserContext.t(), Lexer.loc()}
+        when default: term, markup: term
+  def recover({:ok, markup}, _default, context), do: {:ok, markup, context}
+
+  def recover({:error, reason, loc}, _default, %ParserContext{errors: nil} = context),
+    do: {:error, reason, context, loc}
+
+  def recover({:error, reason, loc}, default, context),
+    do: {:ok, default, add_error(context, reason, loc)}
+
+  @doc false
+  @spec expect_end(Lexer.tokens()) :: {:ok, nil} | {:error, binary, Lexer.loc()}
+  def expect_end([{:end, _}]), do: {:ok, nil}
+  def expect_end(tokens), do: {:error, "Unexpected token", meta_head(tokens)}
+
+  # The lexer stopped inside a tag, so where the tag ends is a guess: at the first
+  # `%}` or `}}`, or before the next tag if this one is missing its `%}`
+  defp skip_malformed_tag(%ParserContext{mode: :normal, rest: rest} = context) do
+    case :binary.match(rest, ["%}", "}}", "{%"]) do
+      {pos, 2} -> skip(context, if(:binary.at(rest, pos) == ?{, do: pos, else: pos + 2))
+      :nomatch -> skip(context, byte_size(rest))
+    end
+  end
+
+  # Inside a `{% liquid %}` tag, a tag ends with its line
+  defp skip_malformed_tag(%ParserContext{mode: :liquid_tag, rest: rest} = context) do
+    case :binary.match(rest, ["\n", "%}"]) do
+      {pos, 1} -> skip(context, pos + 1)
+      {pos, 2} -> skip(context, pos)
+      :nomatch -> skip(context, byte_size(rest))
     end
   end
 
   @doc """
-  Parses a Liquid entry until one of the tags is found
-  The main use case for this function is to parse nested liquid entries
-  until one of the tags is found. For example an if block:
+  Parses the body of a block tag, up to one of the `tags` or the first error
 
-      {% if true % } Text {{ object }} {% endif %}
-
-  using `parse_until(context, "endif", "Expected endif")` will parse every liquid entry
-  until an `endif` tag is found, the end of the template is reached or a parsing error occurred.
-
-  If one of the tags is found return what was parsed until such tag was found
-  If none of the tags are found, returns the error tuple with the `reason`
+  Use `parse_block/3` instead. It finds every error in the body, and it does not
+  parse the body again when the end tag is missing. Its error has one more element.
   """
+  @doc deprecated: "Use parse_block/3 instead"
   @spec parse_until(ParserContext.t(), tags :: [binary] | binary, reason :: binary) ::
           {:ok, parse_tree, binary, Lexer.tokens(), ParserContext.t()}
           | {:error, binary, Lexer.loc()}
-  def parse_until(context, tags, reason), do: parse_until(context, tags, reason, [], context.mode)
+  def parse_until(context, tags, reason) do
+    case parse_block(%{context | errors: nil}, tags, reason) do
+      {:ok, entries, tag_name, tokens, new_context} ->
+        {:ok, entries, tag_name, tokens, %{new_context | errors: context.errors}}
 
-  defp parse_until(context, tags, reason, acc, expected_mode) do
-    case maybe_tokenize_tag(tags, context) do
-      {:tag, tag_name, tokens, context} ->
-        # Must end on the same mode it started as a liquid tag cant
-        # end a block started outside the liquid tag and vice-versa. Not allowed:
-        #
-        # {% if true %}
-        # {% liquid
-        #   endif
-        # %}
-        if context.mode != expected_mode do
-          {:error, reason, %{line: context.line, column: context.column}}
-        else
-          {:ok, Enum.reverse(acc), tag_name, tokens, context}
-        end
-
-      _ ->
-        case parse_liquid_entry(context) do
-          :ok ->
-            {:error, reason, %{line: context.line, column: context.column}}
-
-          # A block opened inside a `{% liquid %}` tag must close before that
-          # tag ends. Not allowed:
-          #
-          # {% liquid if true %}
-          # {% liquid endif %}
-          {:ok, _result, %ParserContext{mode: :normal} = context}
-          when expected_mode == :liquid_tag ->
-            {:error, reason, %{line: context.line, column: context.column}}
-
-          {:ok, result, context} ->
-            parse_until(context, tags, reason, result ++ acc, expected_mode)
-
-          {:error, error, meta, _context} ->
-            {:error, error, meta}
-        end
+      {:error, reason, _context, loc} ->
+        {:error, reason, loc}
     end
   end
 
@@ -126,7 +281,21 @@ defmodule Solid.Parser do
           :ok
           | {:ok, [entry], ParserContext.t()}
           | {:error, binary, Lexer.loc(), ParserContext.t()}
-  def parse_liquid_entry(%ParserContext{mode: :normal} = context) do
+  def parse_liquid_entry(context) do
+    # A tag that calls this gets the first error, as with `parse_until/3`
+    case parse_entry(%{context | errors: nil}) do
+      :ok ->
+        :ok
+
+      {:ok, entries, new_context} ->
+        {:ok, entries, %{new_context | errors: context.errors}}
+
+      {:error, reason, loc, new_context} ->
+        {:error, reason, loc, %{new_context | errors: context.errors}}
+    end
+  end
+
+  defp parse_entry(%ParserContext{mode: :normal} = context) do
     case context.rest do
       "" ->
         :ok
@@ -155,7 +324,7 @@ defmodule Solid.Parser do
     end
   end
 
-  def parse_liquid_entry(%ParserContext{mode: :liquid_tag, line: line, column: column} = context) do
+  defp parse_entry(%ParserContext{mode: :liquid_tag, line: line, column: column} = context) do
     case context.rest do
       "" ->
         {:error, "Liquid tag not terminated", %{line: context.line, column: context.column},
@@ -167,24 +336,9 @@ defmodule Solid.Parser do
             nested_liquid_tag(context)
 
           {:ok, tag_name, context} ->
-            loc = %Loc{line: line, column: column}
-
-            case Tag.parse(tag_name, loc, context) do
-              {:ok, tag, context} ->
-                {:ok, [tag], context}
-
-              {:error, reason, loc} ->
-                {:error, reason, loc, context}
-
-              # The input ended inside the tag, so the liquid tag can't end either
-              {:error, "Tag or Object not properly terminated" = reason, rest, loc} ->
-                {:error, reason, loc,
-                 %{context | rest: rest, line: loc[:line], column: loc[:column], mode: :normal}}
-
-              {:error, reason, rest, loc} ->
-                {:error, reason, loc,
-                 %{context | rest: rest, line: loc[:line], column: loc[:column]}}
-            end
+            # `line` and `column` are where the previous tag ended
+            tag_loc = %{line: context.line, column: context.column - byte_size(tag_name)}
+            parse_tag(tag_name, %Loc{line: line, column: column}, tag_loc, context)
 
           {:end_liquid_tag, context} ->
             {:ok, [], %{context | mode: :normal}}
@@ -224,7 +378,7 @@ defmodule Solid.Parser do
         {:ok, [], context}
 
       _ ->
-        case parse_liquid_entry(context) do
+        case parse_entry(context) do
           {:ok, entries, new_context} ->
             if ends_on_line?(new_context, line) do
               {:ok, entries, new_context}
@@ -397,22 +551,8 @@ defmodule Solid.Parser do
   defp tag(%ParserContext{line: line, column: column} = context) do
     case Lexer.tokenize_tag_start(context) do
       {:ok, tag_name, context} ->
-        loc = %Loc{line: line, column: column}
-
-        case Tag.parse(tag_name, loc, context) do
-          {:ok, tag, context} ->
-            {:ok, [tag], context}
-
-          {:error, reason, loc} ->
-            {:error, reason, loc, context}
-
-          {:error, "Tag or Object not properly terminated" = reason, rest, loc} ->
-            {:error, reason, %{line: line, column: column},
-             %{context | rest: rest, line: loc[:line], column: loc[:column]}}
-
-          {:error, reason, rest, loc} ->
-            {:error, reason, loc, %{context | rest: rest, line: loc[:line], column: loc[:column]}}
-        end
+        tag_loc = %{line: line, column: column}
+        parse_tag(tag_name, %Loc{line: line, column: column}, tag_loc, context)
 
       {:liquid_tag, context} ->
         {:ok, [], %{context | mode: :liquid_tag}}
@@ -421,4 +561,35 @@ defmodule Solid.Parser do
         {:error, reason, loc, %{context | rest: rest, line: loc[:line], column: loc[:column]}}
     end
   end
+
+  defp parse_tag(tag_name, loc, tag_loc, context) do
+    case Tag.parse(tag_name, loc, %{context | tag_loc: tag_loc}) do
+      {:ok, tag, new_context} ->
+        {:ok, [tag], leave_tag(new_context, context)}
+
+      {:error, reason, loc} ->
+        {:error, reason, loc, context}
+
+      {:error, reason, %ParserContext{} = stop_context, loc} ->
+        {:error, reason, loc, leave_tag(stop_context, context)}
+
+      {:error, "Tag or Object not properly terminated" = reason, rest, loc} ->
+        # The input ended inside the tag, so an enclosing liquid tag can't end either
+        error_loc = if context.mode == :liquid_tag, do: loc, else: tag_loc
+
+        {:error, reason, error_loc,
+         %{context | rest: rest, line: loc[:line], column: loc[:column], mode: :normal}}
+
+      {:error, reason, rest, loc} ->
+        {:error, reason, loc, %{context | rest: rest, line: loc[:line], column: loc[:column]}}
+    end
+  end
+
+  defp leave_tag(context, enclosing),
+    do: %{
+      context
+      | tag_loc: enclosing.tag_loc,
+        end_tags: enclosing.end_tags,
+        errors: context.errors || enclosing.errors
+    }
 end

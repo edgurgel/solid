@@ -57,14 +57,10 @@ defmodule Solid.Tags.TablerowTag do
 
   @impl true
   def parse("tablerow", loc, context) do
-    with {:ok, tokens, context} <- Solid.Lexer.tokenize_tag_end(context),
-         {:ok, variable, tokens} <- Variable.parse_name(tokens),
-         {:ok, tokens} <- consume_in(tokens),
-         {:ok, enumerable, tokens} <- Argument.parse(tokens),
-         {:ok, parameters, tokens} <- parse_parameters(tokens),
-         {:end, [{:end, _}]} <- {:end, tokens},
+    with {:ok, {variable, enumerable, parameters}, context} <-
+           Parser.parse_markup(context, {nil, nil, %{}}, &parse_header/1),
          {:ok, body, _tag_name, _tokens, context} <-
-           Parser.parse_until(context, ~w(endtablerow), "Expected endtablerow") do
+           Parser.parse_block(context, ~w(endtablerow), "Expected endtablerow") do
       # The body keeps its whitespace even when it is blank, as every cell is
       # rendered inside its own `<td>`. An enclosing tag still treats a tablerow
       # with a blank body as blank, even though it renders `<tr>` and `<td>`.
@@ -80,9 +76,16 @@ defmodule Solid.Tags.TablerowTag do
          body: body,
          blank: Solid.Block.blank?(body)
        }, context}
-    else
-      {:end, tokens} -> {:error, "Unexpected token", Parser.meta_head(tokens)}
-      error -> error
+    end
+  end
+
+  defp parse_header(tokens) do
+    with {:ok, variable, tokens} <- Variable.parse_name(tokens),
+         {:ok, tokens} <- consume_in(tokens),
+         {:ok, enumerable, tokens} <- Argument.parse(tokens),
+         {:ok, parameters, tokens} <- parse_parameters(tokens),
+         {:ok, _} <- Parser.expect_end(tokens) do
+      {:ok, {variable, enumerable, parameters}}
     end
   end
 

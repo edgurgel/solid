@@ -50,7 +50,7 @@ defmodule CustomTags do
     def parse("myblock", loc, context) do
       with {:ok, [{:end, _}], context} <- Solid.Lexer.tokenize_tag_end(context),
            {:ok, body, _tag, _tokens, context} <-
-             Parser.parse_until(context, "endmyblock", "Expected endmyblock") do
+             Parser.parse_block(context, "endmyblock", "Expected endmyblock") do
         {:ok, %__MODULE__{loc: loc, body: body}, context}
       end
     end

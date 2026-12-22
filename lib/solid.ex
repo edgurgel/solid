@@ -100,11 +100,12 @@ defmodule Solid do
        }}
     else
       {:error, errors} ->
-        lines = String.splitter(text, "\n")
+        lines =
+          text |> String.split("\n") |> Enum.with_index(1) |> Map.new(fn {l, i} -> {i, l} end)
 
         errors =
           Enum.map(errors, fn {reason, meta} ->
-            %ParserError{text: Enum.at(lines, meta[:line] - 1), reason: reason, meta: meta}
+            %ParserError{text: lines[meta[:line]], reason: reason, meta: meta}
           end)
 
         {:error, %TemplateError{errors: errors}}

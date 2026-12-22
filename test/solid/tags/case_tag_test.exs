@@ -297,7 +297,8 @@ defmodule Solid.Tags.CaseTagTest do
         Shirts
       """
 
-      assert parse(template) == {:error, "Expected endcase", %{column: 1, line: 7}}
+      assert {:error, "Expected endcase", %Solid.ParserContext{}, %{column: 1, line: 7}} =
+               parse(template)
     end
 
     test "extra tokens on when" do
@@ -311,13 +312,15 @@ defmodule Solid.Tags.CaseTagTest do
       {% endcase %}
       """
 
-      assert parse(template) == {:error, "Expected ',' or 'or'", %{column: 17, line: 3}}
+      assert {:error, "Expected ',' or 'or'", %Solid.ParserContext{}, %{column: 17, line: 3}} =
+               parse(template)
     end
 
     test "'and' between when values" do
       template = "{% case title %}{% when 'bar' and 'Hello', 'Hello' %}bar{% endcase %}"
 
-      assert parse(template) == {:error, "Expected ',' or 'or'", %{column: 31, line: 1}}
+      assert {:error, "Expected ',' or 'or'", %Solid.ParserContext{}, %{column: 31, line: 1}} =
+               parse(template)
     end
 
     test "extra tokens on else" do
@@ -331,7 +334,8 @@ defmodule Solid.Tags.CaseTagTest do
       {% endcase %}
       """
 
-      assert parse(template) == {:error, "Unexpected token on else", %{column: 9, line: 5}}
+      assert {:error, "Unexpected token on else", %Solid.ParserContext{}, %{column: 9, line: 5}} =
+               parse(template)
     end
 
     test "extra tokens on endcase" do
@@ -345,7 +349,8 @@ defmodule Solid.Tags.CaseTagTest do
       {% endcase true %}
       """
 
-      assert parse(template) == {:error, "Unexpected token on endcase", %{column: 12, line: 7}}
+      assert {:error, "Unexpected token on endcase", %Solid.ParserContext{},
+              %{column: 12, line: 7}} = parse(template)
     end
 
     test "unexpected character" do
@@ -359,7 +364,8 @@ defmodule Solid.Tags.CaseTagTest do
       {% endcase %}
       """
 
-      assert parse(template) == {:error, "Unexpected character '-'", %{column: 17, line: 1}}
+      assert {:error, "Unexpected character '-'", "- 1 %}" <> _, %{column: 17, line: 1}} =
+               parse(template)
     end
   end
 

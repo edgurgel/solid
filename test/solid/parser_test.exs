@@ -491,7 +491,7 @@ defmodule Solid.ParserTest do
       context = %ParserContext{rest: template, line: 1, column: 1, mode: :normal}
 
       assert Parser.parse_until(context, "endif", "endif not found") ==
-               {:error, "Expected 'endif'", %{line: 4, column: 1}}
+               {:error, "Expected 'endif'", %{line: 1, column: 1}}
     end
 
     test "doesn't allow tag to close liquid tag" do
@@ -505,7 +505,7 @@ defmodule Solid.ParserTest do
       context = %ParserContext{rest: template, line: 1, column: 1, mode: :normal}
 
       assert Parser.parse_until(context, "endif", "endif not found") ==
-               {:error, "Expected 'endif'", %{line: 3, column: 3}}
+               {:error, "Expected 'endif'", %{line: 2, column: 3}}
     end
 
     test "error found" do
@@ -1076,9 +1076,7 @@ defmodule Solid.ParserTest do
       assert parse(template) == {
                :error,
                [
-                 {"Expected 'endif'", %{line: 5, column: 1}},
-                 {"Unexpected tag 'else'", %{line: 4, column: 1}},
-                 {"Unexpected tag 'endif'", %{line: 7, column: 1}}
+                 {"Unexpected tag 'else'", %{line: 4, column: 1}}
                ]
              }
     end
@@ -1570,7 +1568,7 @@ defmodule Solid.ParserTest do
       assert parse(template) == {
                :error,
                [
-                 {"Expected 'endif'", %{column: 31, line: 1}},
+                 {"Expected 'endif'", %{column: 1, line: 1}},
                  {"Unexpected tag 'endif'", %{column: 24, line: 1}}
                ]
              }
@@ -1614,7 +1612,12 @@ defmodule Solid.ParserTest do
     test "broken tag" do
       template = "{% if - %}"
 
-      assert parse(template) == {:error, [{"Unexpected character '-'", %{column: 7, line: 1}}]}
+      assert parse(template) ==
+               {:error,
+                [
+                  {"Expected 'endif'", %{column: 1, line: 1}},
+                  {"Unexpected character '-'", %{column: 7, line: 1}}
+                ]}
     end
 
     test "incomplete object" do
@@ -1682,8 +1685,12 @@ defmodule Solid.ParserTest do
     end
 
     test "block opened in a liquid tag can't be closed by another liquid tag" do
-      assert {:error, [{"Expected 'endif'", %{line: 1, column: 21}} | _]} =
-               parse("{% liquid if true %}{% liquid endif %}")
+      assert parse("{% liquid if true %}{% liquid endif %}") ==
+               {:error,
+                [
+                  {"Expected 'endif'", %{line: 1, column: 11}},
+                  {"Unexpected tag 'endif'", %{line: 1, column: 30}}
+                ]}
     end
 
     test "block opened in a liquid tag can't span text and close in another liquid tag" do
@@ -1693,7 +1700,12 @@ defmodule Solid.ParserTest do
       {% liquid endif %}
       """
 
-      assert {:error, [{"Expected 'endif'", %{line: 1, column: 21}} | _]} = parse(template)
+      assert parse(template) ==
+               {:error,
+                [
+                  {"Expected 'endif'", %{line: 1, column: 11}},
+                  {"Unexpected tag 'endif'", %{line: 3, column: 10}}
+                ]}
     end
 
     test "unterminated nested liquid tag" do
@@ -1730,6 +1742,328 @@ defmodule Solid.ParserTest do
 
       assert parse("{% liquid # a comment") ==
                {:error, [{"Liquid tag not terminated", %{line: 1, column: 22}}]}
+    end
+  end
+
+  describe "parse/1 errors inside blocks" do
+    defp errors(template, opts \\ []) do
+      {:error, errors} = Parser.parse(template, opts)
+      Enum.map(errors, fn {reason, loc} -> {loc.line, loc.column, reason} end)
+    end
+
+    test "an error in a body does not affect the end tag" do
+      assert errors("{% if y %}{{ a | }}{% endif %}{{ b | }}") ==
+               [{1, 16, "Filter expected"}, {1, 36, "Filter expected"}]
+
+      assert errors("{% for i in z %}{% if %}{% endfor %}{{ b | }}") ==
+               [
+                 {1, 17, "Expected 'endif'"},
+                 {1, 23, "Argument expected"},
+                 {1, 42, "Filter expected"}
+               ]
+    end
+
+    test "every error in a body is reported once" do
+      template = """
+      {% case x %}
+      {% when 1 %}{{ a | }}
+      {% else %}{% capture y %}{{ b | }}{% endcapture %}
+      {% endcase %}
+      """
+
+      assert errors(template) == [{2, 18, "Filter expected"}, {3, 31, "Filter expected"}]
+    end
+
+    test "each unclosed block is reported at its opening tag" do
+      template = """
+      {% unless x %}
+      {% if y %}
+      {{ a | }}{% for i in z %}
+      """
+
+      assert errors(template) == [
+               {1, 1, "Expected 'endunless'"},
+               {2, 1, "Expected 'endif'"},
+               {3, 6, "Filter expected"},
+               {3, 10, "Expected endfor"}
+             ]
+    end
+
+    test "every kind of block is reported at its opening tag" do
+      for {open, reason} <- [
+            {"{% if a %}x{% elsif b %}", "Expected 'endif'"},
+            {"{% if a %}x{% else %}", "Expected 'endif'"},
+            {"{% if a %}x{% else %}y{% else %}", "Expected 'endif'"},
+            {"{% unless a %}", "Expected 'endunless'"},
+            {"{% for a in b %}x{% else %}", "Expected endfor"},
+            {"{% case a %}{% when 1 %}", "Expected endcase"},
+            {"{% capture a %}", "Expected endcapture"},
+            {"{% ifchanged %}", "Expected 'endifchanged'"},
+            {"{% tablerow a in b %}", "Expected endtablerow"},
+            {"{% comment %}", "Comment tag not terminated"},
+            {"{% raw %}", "Raw tag not terminated"},
+            {"{% doc %}", "Doc tag not terminated"}
+          ] do
+        assert errors("a\n  #{open}\n text") == [{2, 3, reason}]
+      end
+    end
+
+    test "the body of an unclosed comment, raw or doc is not parsed" do
+      for tag <- ~w(comment raw doc) do
+        assert [{1, 1, _}] = errors("{% #{tag} %}{{ a | }}")
+      end
+    end
+
+    test "the innermost unclosed comment or raw is reported" do
+      assert errors("{% comment %}\n{% raw %}{% endcomment %}") ==
+               [{2, 1, "Raw tag not terminated"}]
+
+      assert errors("{% comment %}\n{% comment %}{% endcomment %}") ==
+               [{1, 1, "Comment tag not terminated"}]
+    end
+
+    test "a malformed opening tag does not affect the end tag" do
+      for {template, errors} <- [
+            {"{% if %}x{% endif %}", [{1, 7, "Argument expected"}]},
+            {"{% unless %}x{% else %}y{% endunless %}", [{1, 11, "Argument expected"}]},
+            {"{% for i of z %}{{ i | }}{% endfor %}",
+             [{1, 10, "Expected 'in'"}, {1, 22, "Filter expected"}]},
+            {"{% tablerow i %}{% endtablerow %}", [{1, 15, "Expected 'in'"}]},
+            {"{% case %}{% when 1 %}{% endcase %}", [{1, 9, "Argument expected"}]},
+            {"{% capture %}x{% endcapture %}", [{1, 12, "Argument expected"}]},
+            {"{% ifchanged 1 %}x{% endifchanged %}", [{1, 14, "Unexpected token"}]},
+            {"{% raw 1 %}{{ a | }}{% endraw %}", [{1, 8, "Unexpected token"}]},
+            {"{% doc 1 %}{{ a | }}{% enddoc %}", [{1, 8, "Unexpected token"}]},
+            {"{% doc %}{{ a | }}{% enddoc 1 %}", [{1, 29, "Unexpected token"}]},
+            {"{% liquid\n  if\n  echo 1\n  endif\n%}", [{2, 5, "Argument expected"}]}
+          ] do
+        assert {template, errors(template)} == {template, errors}
+      end
+    end
+
+    test "a malformed tag between branches does not affect the end tag" do
+      for {template, errors} <- [
+            {"{% if a %}x{% elsif %}y{% endif %}", [{1, 21, "Argument expected"}]},
+            {"{% case a %}{% when %}{% when 1 2 %}{% endcase %}",
+             [{1, 21, "Argument expected"}, {1, 33, "Expected ',' or 'or'"}]},
+            {"{% case a %}{% else 1 %}{% endcase 2 %}",
+             [{1, 21, "Unexpected token on else"}, {1, 36, "Unexpected token on endcase"}]}
+          ] do
+        assert {template, errors(template)} == {template, errors}
+      end
+    end
+
+    test "an opening tag with an unexpected character ends at the first end or tag" do
+      for template <- [
+            "{% if a ? b %}x{% endif %}",
+            "{% if a ? b }}x{% endif %}",
+            "{% if a ? b x{% endif %}",
+            "{% if a ? \"%}\" %}x{% endif %}",
+            "{% liquid if a ? b\n echo 1\n endif %}",
+            "{% liquid if a\n for a ? b\n endfor\n endif %}"
+          ] do
+        assert [{_, _, "Unexpected character '?'"}] = errors(template)
+      end
+
+      for tag <- ~w(raw comment doc), close <- ["%}", "}}", ""] do
+        assert [{1, _, "Unexpected character '?'"}] =
+                 errors("{% #{tag} ? #{close}{% end#{tag} %}")
+      end
+
+      assert [{1, 1, "Doc tag not terminated"}, {1, 8, "Unexpected character '?'"}] =
+               errors("{% doc ? }} a")
+    end
+
+    test "an end tag closes its block even if an inner block is open" do
+      assert errors("{% for i in z %}{% if i %}{% endfor %}{{ b | }}") ==
+               [{1, 17, "Expected 'endif'"}, {1, 44, "Filter expected"}]
+
+      # The `for` takes the `else`
+      assert errors("{% if a %}{% for i in z %}{% capture x %}{% else %}b{% endif %}") ==
+               [{1, 11, "Expected endfor"}, {1, 27, "Expected endcapture"}]
+
+      assert errors("{% liquid\n  for i in z\n  if i\n  endfor\n  echo |\n%}") |> hd() ==
+               {3, 3, "Expected 'endif'"}
+    end
+
+    test "a malformed raw inside a comment is reported once" do
+      assert errors("{% comment %}{% raw ? %}{% endraw %}{% endcomment %}") ==
+               [{1, 21, "Unexpected character '?'"}]
+    end
+
+    test "a block opened in a liquid tag ends with it" do
+      assert errors("{% for i in z %}{% liquid\n  if x %}{% endfor %}{{ b | }}") ==
+               [{2, 3, "Expected 'endif'"}, {2, 27, "Filter expected"}]
+
+      assert errors("{% if a %}{% liquid\n  comment\n x %}{% endif %}{{ b | }}") ==
+               [{2, 3, "Comment tag not terminated"}, {3, 22, "Filter expected"}]
+    end
+
+    test "a body is not parsed again when the tag fails after it" do
+      assert errors("{% if a %}{{ b | }}{% elsif %}{{ c | }}") ==
+               [
+                 {1, 1, "Expected 'endif'"},
+                 {1, 16, "Filter expected"},
+                 {1, 29, "Argument expected"},
+                 {1, 36, "Filter expected"}
+               ]
+    end
+
+    test "nested blocks that fail after their body take linear time" do
+      for {open, close} <- [
+            {"{% if a %}", "{% elsif %}"},
+            {"{% if a %}", "{% elsif %}x{% endif %}"},
+            {"{% case a %}{% when 1 %}", "{% when %}"},
+            {"{% case a %}{% when 1 %}", "{% when 1 2 %}{% endcase %}"},
+            {"{% case a %}{% when 1 %}", "{% else 1 %}"},
+            {"{% case a %}{% when 1 %}", "{% endcase 1 %}"},
+            {"{% if a %}{% comment %}", "{% raw ? %}{% endcomment %}"}
+          ] do
+        template = String.duplicate(open, 2_000) <> String.duplicate(close, 2_000)
+        {time, {:error, _}} = :timer.tc(fn -> Solid.parse(template) end)
+        assert time < 1_000_000, "#{inspect(open)} took #{div(time, 1000)}ms"
+      end
+    end
+
+    test "unclosed blocks take linear time" do
+      for open <- ["{% unless x %}", "{% for i in z %}\n", "{% comment %}", "{% raw %}"],
+          ending <- ["", "{% raw ? %}"] do
+        template = String.duplicate(open, 4_000) <> ending
+        {time, {:error, _}} = :timer.tc(fn -> Solid.parse(template) end)
+        assert time < 1_000_000, "#{inspect(open)} took #{div(time, 1000)}ms"
+      end
+    end
+  end
+
+  describe "parse/1 errors with custom tags" do
+    defmodule OptionalEndTag do
+      @behaviour Solid.Tag
+
+      # `{% note %}` is valid with or without `{% endnote %}`
+      @impl true
+      def parse("note", loc, context) do
+        {:ok, _tokens, context} = Solid.Lexer.tokenize_tag_end(context)
+
+        case Parser.parse_until(context, "endnote", "Expected endnote") do
+          {:ok, _body, _tag_name, _tokens, context} ->
+            {:ok, %Solid.Text{loc: loc, text: "b"}, context}
+
+          {:error, _reason, _loc} ->
+            {:ok, %Solid.Text{loc: loc, text: "n"}, context}
+        end
+      end
+    end
+
+    # Custom block tag written for `parse_until/3`, matching on its exact error
+    defmodule ParseUntilTag do
+      @behaviour Solid.Tag
+
+      @impl true
+      def parse("until", loc, context) do
+        {:ok, _tokens, context} = Solid.Lexer.tokenize_tag_end(context)
+
+        case Parser.parse_until(context, "enduntil", "Expected enduntil") do
+          {:ok, _body, _tag_name, _tokens, context} ->
+            {:ok, %Solid.Text{loc: loc, text: ""}, context}
+
+          {:error, reason, loc} ->
+            {:error, reason, loc}
+        end
+      end
+    end
+
+    # Parses its body one entry at a time
+    defmodule ParseEntryTag do
+      @behaviour Solid.Tag
+
+      @impl true
+      def parse("entry", loc, context) do
+        {:ok, _tokens, context} = Solid.Lexer.tokenize_tag_end(context)
+
+        case Parser.parse_liquid_entry(context) do
+          {:ok, _entries, _context} -> {:ok, %Solid.Text{loc: loc, text: ""}, context}
+          {:error, reason, loc, _context} -> {:error, reason, loc}
+          :ok -> {:error, "Expected an entry", Map.from_struct(loc)}
+        end
+      end
+    end
+
+    defmodule NestedParseTag do
+      @behaviour Solid.Tag
+
+      @impl true
+      def parse("nested", loc, context) do
+        {:ok, _tokens, context} = Solid.Lexer.tokenize_tag_end(context)
+        {:error, [_, _]} = Parser.parse("{% if a %}{{ b | }}")
+        {:ok, %Solid.Text{loc: loc, text: "nested"}, context}
+      end
+    end
+
+    setup do
+      tags =
+        Map.merge(Solid.Tag.default_tags(), %{
+          "myblock" => CustomTags.CustomBrackedWrappedTag,
+          "note" => OptionalEndTag,
+          "until" => ParseUntilTag,
+          "entry" => ParseEntryTag,
+          "nested" => NestedParseTag
+        })
+
+      %{opts: [tags: tags]}
+    end
+
+    test "parse_block/3 reports errors as a built-in tag does", %{opts: opts} do
+      assert errors("x {% myblock %}{{ a | }}", opts) ==
+               [{1, 3, "Expected endmyblock"}, {1, 21, "Filter expected"}]
+
+      assert errors("{% if a %}{% myblock %}{{ b | }}{% endmyblock %}{% endif %}", opts) ==
+               [{1, 29, "Filter expected"}]
+    end
+
+    test "parse_until/3 stops at the first error", %{opts: opts} do
+      assert errors("x {% until %}a", opts) == [{1, 3, "Expected enduntil"}]
+
+      assert errors("{% if a %}{% until %}{{ b | }}{% enduntil %}{% endif %}", opts) ==
+               [{1, 27, "Filter expected"}, {1, 31, "Unexpected tag 'enduntil'"}]
+    end
+
+    test "an error is not lost when a tag discards the context it got", %{opts: opts} do
+      assert [{1, 25, "Argument expected"} | _] =
+               errors("{{ a }}{% entry %}{% if %}{% endif %}", opts)
+
+      assert {1, 27, "Filter expected"} in errors(
+               "{% entry %}{% if a %}{{ b | }}{% endif %}",
+               opts
+             )
+    end
+
+    test "unclosed parse_block/3 blocks take linear time", %{opts: opts} do
+      template = String.duplicate("{% myblock %}", 4_000)
+      {time, {:error, _}} = :timer.tc(fn -> Solid.parse(template, opts) end)
+      assert time < 1_000_000, "took #{div(time, 1000)}ms"
+    end
+
+    test "nested parse_until/3 blocks that fail don't take exponential time", %{opts: opts} do
+      for open <- ["{% until %}", "{% if a %}{% until %}", "{% until %}{% myblock %}"] do
+        template = String.duplicate(open, 200) <> "{% if %}"
+        {time, {:error, _}} = :timer.tc(fn -> Solid.parse(template, opts) end)
+        assert time < 1_000_000, "#{inspect(open)} took #{div(time, 1000)}ms"
+      end
+    end
+
+    test "a tag can handle a missing end tag", %{opts: opts} do
+      assert {:ok, [_if]} = Parser.parse("{% if a %}{% note %}{% endif %}", opts)
+      assert {:ok, [_, _]} = Parser.parse("{% note %}{% note %}", opts)
+
+      assert errors("{% if a %}{% note %}{{ b | }}{% endif %}", opts) ==
+               [{1, 26, "Filter expected"}]
+    end
+
+    test "a tag can parse another template", %{opts: opts} do
+      assert {:ok, [_if]} = Parser.parse("{% if a %}{% nested %}{% endif %}", opts)
+
+      assert errors("{% if a %}{{ b | }}{% nested %}", opts) ==
+               [{1, 1, "Expected 'endif'"}, {1, 16, "Filter expected"}]
     end
   end
 end

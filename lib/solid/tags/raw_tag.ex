@@ -1,5 +1,6 @@
 defmodule Solid.Tags.RawTag do
-  alias Solid.ParserContext
+  alias Solid.{Parser, ParserContext}
+
   @enforce_keys [:loc, :text]
   defstruct [:loc, :text]
 
@@ -7,14 +8,9 @@ defmodule Solid.Tags.RawTag do
 
   @impl true
   def parse("raw", loc, context) do
-    with {:ok, tokens, context} <- Solid.Lexer.tokenize_tag_end(context),
-         {:tokens, [{:end, _}]} <- {:tokens, tokens},
+    with {:ok, _, context} <- Parser.parse_markup(context, nil, &Parser.expect_end/1),
          {:ok, raw_body, context} <- parse_raw_body(context) do
       {:ok, %__MODULE__{loc: loc, text: raw_body}, context}
-    else
-      {:tokens, tokens} -> {:error, "Unexpected token", Solid.Parser.meta_head(tokens)}
-      {:error, reason, _rest, loc} -> {:error, reason, loc}
-      error -> error
     end
   end
 
@@ -48,7 +44,7 @@ defmodule Solid.Tags.RawTag do
         end
 
       "" ->
-        {:error, "Raw tag not terminated", %{line: line, column: column}}
+        not_terminated(line, column, context)
 
       <<_c, rest::binary>> ->
         parse_raw_body(rest, len + 1, len + 1, line, column + 1, context)
@@ -64,17 +60,22 @@ defmodule Solid.Tags.RawTag do
         end
 
       "" ->
-        {:error, "Raw tag not terminated", %{line: line, column: column}}
+        not_terminated(line, column, context)
 
       <<_c, rest::binary>> ->
         parse_liquid_raw_body(rest, len + 1, line, column + 1, context)
     end
   end
 
+  defp not_terminated(line, column, context) do
+    context = %{context | rest: "", line: line, column: column, mode: :normal}
+    Parser.unclosed(context, "Raw tag not terminated")
+  end
+
   defp end_tag(text, line, column, context) do
     context = %{context | rest: text, line: line, column: column}
 
-    case Solid.Parser.maybe_tokenize_tag("endraw", context) do
+    case Parser.maybe_tokenize_tag("endraw", context) do
       {:tag, _tag_name, _tokens, context} -> {:ok, context}
       {:not_found, _context} -> :not_found
     end

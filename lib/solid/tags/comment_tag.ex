@@ -21,7 +21,7 @@ defmodule Solid.Tags.CommentTag do
 
   @impl true
   def parse("comment", loc, context) do
-    with {:ok, _tokens, context} <- Lexer.tokenize_tag_end(context),
+    with {:ok, _, context} <- Parser.parse_markup(context, nil, fn _tokens -> {:ok, nil} end),
          {:ok, context} <- ignore_body(context) do
       {:ok, %__MODULE__{loc: loc}, context}
     end
@@ -33,7 +33,7 @@ defmodule Solid.Tags.CommentTag do
   defp ignore_body(context) do
     case :binary.match(context.rest, ["{%", "{{"]) do
       :nomatch ->
-        not_terminated(context)
+        not_terminated(skip_all(context))
 
       {pos, 2} ->
         context = Parser.skip(context, pos)
@@ -56,14 +56,10 @@ defmodule Solid.Tags.CommentTag do
         end
 
       {:ok, "comment", after_name} ->
-        with {:ok, _comment, context} <- parse("comment", loc, after_name) do
-          ignore_body(context)
-        end
+        nested_tag(__MODULE__, "comment", loc, after_name)
 
       {:ok, "raw", after_name} ->
-        with {:ok, _raw, context} <- RawTag.parse("raw", loc, after_name) do
-          ignore_body(context)
-        end
+        nested_tag(RawTag, "raw", loc, after_name)
 
       {:ok, _other_tag, after_name} ->
         skip_tag(after_name)
@@ -72,15 +68,27 @@ defmodule Solid.Tags.CommentTag do
       {:liquid_tag, after_name} ->
         skip_tag(after_name)
 
-      {:end_liquid_tag, context} ->
-        not_terminated(context)
+      {:end_liquid_tag, after_liquid_tag} ->
+        not_terminated(after_liquid_tag)
 
       # Inside a liquid tag the only error is that the template ended
       {:error, _reason, _rest, _loc} when context.mode == :liquid_tag ->
-        not_terminated(context)
+        not_terminated(skip_all(context))
 
       {:error, _reason, _rest, _loc} ->
         skip_tag(Parser.skip(context, 2))
+    end
+  end
+
+  defp nested_tag(module, tag_name, loc, %{tag_loc: enclosing_loc} = context) do
+    tag_loc = %{line: context.line, column: context.column - byte_size(tag_name)}
+    tag_loc = if context.mode == :liquid_tag, do: tag_loc, else: Map.from_struct(loc)
+
+    case module.parse(tag_name, loc, %{context | tag_loc: tag_loc}) do
+      {:ok, _tag, context} -> ignore_body(%{context | tag_loc: enclosing_loc})
+      # The nested tag itself is malformed
+      {:error, reason, loc} -> {:error, reason, context, loc}
+      error -> error
     end
   end
 
@@ -89,15 +97,15 @@ defmodule Solid.Tags.CommentTag do
     case :binary.match(context.rest, ["\n", "%}"]) do
       {pos, 1} -> ignore_body(Parser.skip(context, pos + 1))
       # The liquid tag ends before the comment does
-      {_pos, 2} -> not_terminated(context)
-      :nomatch -> not_terminated(context)
+      {pos, 2} -> not_terminated(Parser.skip(context, pos + 2))
+      :nomatch -> not_terminated(skip_all(context))
     end
   end
 
   defp skip_tag(context) do
     case :binary.match(context.rest, "%}") do
       {pos, 2} -> ignore_body(Parser.skip(context, pos + 2))
-      :nomatch -> not_terminated(context)
+      :nomatch -> not_terminated(skip_all(context))
     end
   end
 
@@ -109,14 +117,15 @@ defmodule Solid.Tags.CommentTag do
     case :binary.match(rest, ["}", "{%"], scope: {2, byte_size(rest) - 2}) do
       {pos, 1} -> ignore_body(Parser.skip(context, pos + 1))
       {pos, 2} -> skip_tag(Parser.skip(context, pos + 2))
-      :nomatch -> not_terminated(context)
+      :nomatch -> not_terminated(skip_all(context))
     end
   end
 
-  defp not_terminated(context) do
-    context = Parser.skip(context, byte_size(context.rest))
-    {:error, "Comment tag not terminated", %{line: context.line, column: context.column}}
-  end
+  defp skip_all(context), do: Parser.skip(context, byte_size(context.rest))
+
+  # An enclosing liquid tag has ended too
+  defp not_terminated(context),
+    do: Parser.unclosed(%{context | mode: :normal}, "Comment tag not terminated")
 
   defimpl Solid.Renderable do
     def render(_tag, context, _options) do

@@ -29,15 +29,10 @@ defmodule Solid.Tags.IfchangedTag do
 
   @impl true
   def parse("ifchanged", loc, context) do
-    with {:ok, tokens, context} <- Solid.Lexer.tokenize_tag_end(context),
-         {:tokens, [{:end, _}]} <- {:tokens, tokens},
+    with {:ok, _, context} <- Parser.parse_markup(context, nil, &Parser.expect_end/1),
          {:ok, body, _tag, _tokens, context} <-
-           Parser.parse_until(context, "endifchanged", "Expected 'endifchanged'") do
+           Parser.parse_block(context, "endifchanged", "Expected 'endifchanged'") do
       {:ok, %__MODULE__{loc: loc, body: body, blank: Solid.Block.blank?(body)}, context}
-    else
-      {:tokens, tokens} -> {:error, "Unexpected token", Parser.meta_head(tokens)}
-      {:error, reason, _rest, loc} -> {:error, reason, loc}
-      error -> error
     end
   end
 

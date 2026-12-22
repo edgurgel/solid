@@ -25,22 +25,16 @@ defmodule Solid.Tags.IfTag do
   defp ignore_until_end(starting_tag_name, _tag_name, context) do
     tags = if starting_tag_name == "if", do: "endif", else: "endunless"
 
-    case Parser.parse_until(context, tags, "Expected endif") do
-      {:ok, _result, _tag_name, _tokens, context} ->
-        {:ok, context}
-
-      {:error, "Expected 'endif'", meta} ->
-        {:error, "Expected '#{tags}'", meta}
-
-      {:error, reason, meta} ->
-        {:error, "Expected '#{tags}'. Got: #{reason}", meta}
+    with {:ok, _result, _tag_name, _tokens, context} <-
+           Parser.parse_block(context, tags, "Expected '#{tags}'") do
+      {:ok, context}
     end
   end
 
   @impl true
   def parse(starting_tag_name, loc, context) when starting_tag_name in ["if", "unless"] do
-    with {:ok, tokens, context} <- Solid.Lexer.tokenize_tag_end(context),
-         {:ok, condition} <- ConditionExpression.parse(tokens, context.opts),
+    with {:ok, condition, context} <-
+           Parser.parse_markup(context, nil, &ConditionExpression.parse(&1, context.opts)),
          {:ok, body, tag_name, tokens, context} <- parse_body(starting_tag_name, context),
          {:ok, elsifs, tag_name, context} <-
            parse_elsifs(starting_tag_name, tag_name, tokens, context),
@@ -92,16 +86,7 @@ defmodule Solid.Tags.IfTag do
     tags = if starting_tag_name == "if", do: ~w(elsif else endif), else: ~w(elsif else endunless)
     expected_end_tag = if starting_tag_name == "if", do: "endif", else: "endunless"
 
-    case Parser.parse_until(context, tags, "Expected 'endif'") do
-      {:ok, result, tag_name, tokens, context} ->
-        {:ok, result, tag_name, tokens, context}
-
-      {:error, "Expected 'endif'", meta} ->
-        {:error, "Expected '#{expected_end_tag}'", meta}
-
-      {:error, reason, meta} ->
-        {:error, "Expected one of '#{Enum.join(tags, "', '")}' tags. Got: #{reason}", meta}
-    end
+    Parser.parse_block(context, tags, "Expected '#{expected_end_tag}'")
   end
 
   defp parse_elsifs(starting_tag_name, tag_name, tokens, context, acc \\ [])
@@ -123,7 +108,8 @@ defmodule Solid.Tags.IfTag do
         {:ok, Enum.reverse(acc), tag_name, context}
 
       _ ->
-        with {:ok, condition} <- ConditionExpression.parse(tokens, context.opts),
+        with {:ok, condition, context} <-
+               Parser.recover(ConditionExpression.parse(tokens, context.opts), nil, context),
              {:ok, body, tag_name, tokens, context} <- parse_body(starting_tag_name, context) do
           parse_elsifs(starting_tag_name, tag_name, tokens, context, [
             {condition, body} | acc
@@ -139,15 +125,9 @@ defmodule Solid.Tags.IfTag do
     tag = if starting_tag_name == "if", do: ~w(endif else elsif), else: ~w(endunless else elsif)
     expected_tag = if starting_tag_name == "if", do: "endif", else: "endunless"
 
-    case Parser.parse_until(context, tag, "Expected 'endif'") do
-      {:ok, result, tag_name, _tokens, context} ->
-        {:ok, result, tag_name, context}
-
-      {:error, "Expected 'endif'", meta} ->
-        {:error, "Expected '#{expected_tag}'", meta}
-
-      {:error, reason, meta} ->
-        {:error, "Expected '#{expected_tag}' tag. Got: #{reason}", meta}
+    with {:ok, result, tag_name, _tokens, context} <-
+           Parser.parse_block(context, tag, "Expected '#{expected_tag}'") do
+      {:ok, result, tag_name, context}
     end
   end
 

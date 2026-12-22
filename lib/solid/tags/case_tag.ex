@@ -15,15 +15,17 @@ defmodule Solid.Tags.CaseTag do
 
   @impl true
   def parse("case", loc, context) do
-    with {:ok, tokens, context} <- Solid.Lexer.tokenize_tag_end(context),
-         {:ok, argument, [{:end, _}]} <- Argument.parse(tokens),
+    with {:ok, argument, context} <- Parser.parse_markup(context, nil, &parse_argument/1),
          {:ok, leading_body, cases, context} <- parse_cases(context) do
       tag = %__MODULE__{loc: loc, argument: argument, cases: cases}
       {:ok, remove_blank_text_if_blank(tag, leading_body), context}
-    else
-      {:ok, _argument, rest} -> {:error, "Unexpected token", Parser.meta_head(rest)}
-      {:error, reason, _rest, loc} -> {:error, reason, loc}
-      error -> error
+    end
+  end
+
+  defp parse_argument(tokens) do
+    with {:ok, argument, tokens} <- Argument.parse(tokens),
+         {:ok, _} <- Parser.expect_end(tokens) do
+      {:ok, argument}
     end
   end
 
@@ -53,16 +55,16 @@ defmodule Solid.Tags.CaseTag do
     # Whatever is after {% case %} and before the first when, else or endcase is
     # not rendered, but it decides whether the tag is blank
     with {:ok, leading_body, tag_name, tokens, context} <-
-           Parser.parse_until(context, ~w(when else endcase), "Expected endcase"),
+           Parser.parse_block(context, ~w(when else endcase), "Expected endcase"),
          {:ok, cases, context} <- do_parse_cases(tag_name, tokens, context, []) do
       {:ok, leading_body, cases, context}
     end
   end
 
   defp do_parse_cases("when", tokens, context, acc) do
-    with {:ok, arguments} <- parse_arguments(tokens),
+    with {:ok, arguments, context} <- Parser.recover(parse_arguments(tokens), [], context),
          {:ok, result, tag_name, tokens, context} <-
-           Parser.parse_until(context, ~w(when else endcase), "Expected endcase") do
+           Parser.parse_block(context, ~w(when else endcase), "Expected endcase") do
       do_parse_cases(tag_name, tokens, context, [
         {arguments, result} | acc
       ])
@@ -70,27 +72,25 @@ defmodule Solid.Tags.CaseTag do
   end
 
   defp do_parse_cases("else", tokens, context, acc) do
-    with {:tokens, [{:end, _}]} <- {:tokens, tokens},
+    with {:ok, _, context} <- Parser.recover(expect_end(tokens, "else"), nil, context),
          {:ok, result, tag_name, tokens, context} <-
-           Parser.parse_until(context, ~w(when else endcase), "Expected endcase") do
+           Parser.parse_block(context, ~w(when else endcase), "Expected endcase") do
       do_parse_cases(tag_name, tokens, context, [
         {:else, result} | acc
       ])
-    else
-      {:tokens, tokens} ->
-        {:error, "Unexpected token on else", Parser.meta_head(tokens)}
-
-      error ->
-        error
     end
   end
 
   defp do_parse_cases("endcase", tokens, context, acc) do
-    case tokens do
-      [{:end, _}] -> {:ok, Enum.reverse(acc), context}
-      _ -> {:error, "Unexpected token on endcase", Parser.meta_head(tokens)}
+    with {:ok, _, context} <- Parser.recover(expect_end(tokens, "endcase"), nil, context) do
+      {:ok, Enum.reverse(acc), context}
     end
   end
+
+  defp expect_end([{:end, _}], _tag_name), do: {:ok, nil}
+
+  defp expect_end(tokens, tag_name),
+    do: {:error, "Unexpected token on #{tag_name}", Parser.meta_head(tokens)}
 
   defp parse_arguments(tokens, acc \\ []) do
     with {:ok, argument, tokens} <- Argument.parse(tokens) do
