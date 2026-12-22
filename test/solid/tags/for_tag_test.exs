@@ -435,6 +435,24 @@ defmodule Solid.Tags.ForTagTest do
       assert Solid.Helpers.render(template, %{"s" => [1, 2]}) == "--"
     end
 
+    test "a float from a variable as a range bound renders an error" do
+      for range <- ["(n..5)", "(1..n)", "(1.0..n)"] do
+        assert {:ok, result, [%Solid.ArgumentError{message: "invalid integer"}]} =
+                 "{% for i in #{range} %}{{ i }}{% else %}none{% endfor %}"
+                 |> Solid.parse!()
+                 |> Solid.render(%{"n" => 2.5})
+
+        assert IO.iodata_to_binary(result) == "Liquid error (line 1): invalid integer"
+      end
+    end
+
+    test "float literals and numeric text as range bounds are truncated" do
+      assert Solid.Helpers.render("{% for i in (2.3..5.9) %}{{ i }}{% endfor %}") == "2345"
+
+      assert Solid.Helpers.render("{% for i in (n..5) %}{{ i }}{% endfor %}", %{"n" => "2.3"}) ==
+               "2345"
+    end
+
     test "a list as a range bound counts as 0" do
       assert Solid.Helpers.render("{% for i in (n..2) %}{{ i }}{% endfor %}", %{"n" => [-1]}) ==
                "012"

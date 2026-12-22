@@ -16,6 +16,10 @@
 * `date` supports `%k` and `%l` (the hour padded with a space), `%L` and `%N` (the fraction of the
   second), and `%V`, `%G` and `%g` (the ISO 8601 week and its year). A format with any of them used
   to render nothing
+* A float in a variable is an error as a range bound, as in Liquid. With `n` = `2.5`,
+  `{% for i in (1..n) %}` used to loop up to 2, and now renders
+  `Liquid error (line N): invalid integer`. A range of two literals, such as `(1.4..5)`, still
+  truncates them
 
 # 1.5.3 (2026-12-18)
 

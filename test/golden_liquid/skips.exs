@@ -21,8 +21,6 @@
     "identifiers, allowed symbols, parens" => "strict parsing rejects the assign target",
     "identifiers, only digits" => "strict parsing rejects the assign target",
     "identifiers, repeated parens" => "strict parsing rejects the assign target",
-    # A bug to fix later: with `x` as 2.3, `(x..5)` must be an error, and Solid reads it as `(2..5)`
-    "range, float from a variable is an error" => "to be fixed: a float variable is truncated",
     "tags, for, simple hash loop" => "map key order (#149)"
   }
 }
