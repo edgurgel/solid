@@ -131,6 +131,18 @@ defmodule Solid.LexerTest do
       assert {:end_liquid_tag, %ParserContext{rest: "\n", line: 1, column: 3, mode: :normal}} ==
                Lexer.tokenize_tag_start(context)
     end
+
+    test "end of liquid tag with whitespace control" do
+      context =
+        """
+        -%}
+          x
+        """
+        |> build_context(:liquid_tag)
+
+      assert {:end_liquid_tag, %ParserContext{rest: "x\n", line: 2, column: 3, mode: :normal}} ==
+               Lexer.tokenize_tag_start(context)
+    end
   end
 
   describe "tokenize_tag_start/3 with allowed tag names" do
@@ -285,6 +297,22 @@ defmodule Solid.LexerTest do
                Lexer.tokenize_tag(context)
     end
 
+    test "tokens after a string with a new line count columns from the last line" do
+      context = %ParserContext{
+        rest: "echo 'a\nb' x\n%}",
+        line: 1,
+        column: 1,
+        mode: :liquid_tag
+      }
+
+      assert {:ok, "echo",
+              [
+                {:string, %{column: 6, line: 1}, "a\nb", ?'},
+                {:identifier, %{column: 4, line: 2}, "x"},
+                {:end, %{column: 5, line: 2}}
+              ], %ParserContext{rest: "%}", line: 3, column: 1}} = Lexer.tokenize_tag(context)
+    end
+
     test "broken tag" do
       context =
         """
@@ -316,6 +344,24 @@ defmodule Solid.LexerTest do
 
       assert Lexer.tokenize_object(context) ==
                {:error, "Unexpected character '-'", "- }}", %{line: 1, column: 4}}
+    end
+
+    test "errors quote the first codepoint of an unexpected character" do
+      for {text, char} <- [
+            {<<"é"::utf8, " }}">>, <<"é"::utf8>>},
+            {<<0x1F600::utf8, " }}">>, <<0x1F600::utf8>>},
+            # A character followed by a combining accent (U+0301) quotes only the character
+            {<<"@", 0x301::utf8, " }}">>, "@"},
+            # An emoji family joined by U+200D quotes only its first emoji
+            {<<0x1F468::utf8, 0x200D::utf8, 0x1F469::utf8, " }}">>, <<0x1F468::utf8>>},
+            # Bytes that are not valid UTF-8 are quoted one at a time
+            {<<0xFF, " }}">>, <<0xFF>>}
+          ] do
+        context = ("{{ " <> text) |> build_context()
+
+        assert Lexer.tokenize_object(context) ==
+                 {:error, "Unexpected character '" <> char <> "'", text, %{line: 1, column: 4}}
+      end
     end
 
     test "identifiers" do
@@ -363,16 +409,28 @@ defmodule Solid.LexerTest do
                  :ok,
                  [
                    {:string, %{column: 3, line: 1}, "string\n", ?"},
-                   {:end, %{column: 11, line: 2}}
+                   {:end, %{column: 2, line: 2}}
                  ],
                  %Solid.ParserContext{
-                   column: 13,
+                   column: 4,
                    line: 2,
                    mode: :normal,
                    rest: "",
                    tags: nil
                  }
                }
+    end
+
+    test "tokens after a string with new lines count columns from the last line" do
+      context = "{{ 'ab\ncd\nef' x }}" |> build_context
+
+      assert Lexer.tokenize_object(context) ==
+               {:ok,
+                [
+                  {:string, %{column: 4, line: 1}, "ab\ncd\nef", ?'},
+                  {:identifier, %{column: 5, line: 3}, "x"},
+                  {:end, %{column: 7, line: 3}}
+                ], %ParserContext{rest: "", line: 3, column: 9, mode: :normal}}
     end
 
     test "single quoted string" do
@@ -727,6 +785,21 @@ defmodule Solid.LexerTest do
 
       assert Lexer.tokenize_tag_start(context) ==
                {:ok, "echo", %ParserContext{rest: "%}\n", line: 1, column: 5, mode: :liquid_tag}}
+    end
+
+    test "liquid tag name terminated directly by a whitespace-control tag close" do
+      context = "echo-%}\n" |> build_context(:liquid_tag)
+
+      assert Lexer.tokenize_tag_start(context) ==
+               {:ok, "echo", %ParserContext{rest: "-%}\n", line: 1, column: 5, mode: :liquid_tag}}
+    end
+
+    test "a dash not followed by the tag close belongs to the liquid tag name" do
+      context = "foo-bar--%}" |> build_context(:liquid_tag)
+
+      assert Lexer.tokenize_tag_start(context) ==
+               {:ok, "foo-bar-",
+                %ParserContext{rest: "-%}", line: 1, column: 9, mode: :liquid_tag}}
     end
 
     test "a unicode whitespace does not end a liquid sub-tag" do

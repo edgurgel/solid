@@ -106,7 +106,9 @@ defmodule Solid.Variable do
       case value do
         %Literal.Empty{} -> {"", "empty"}
         %Literal.Blank{} -> {"", "blank"}
-        value -> {value, inspect(value)}
+        nil -> {nil, "nil"}
+        true -> {true, "true"}
+        false -> {false, "false"}
       end
 
     {%AccessLiteral{loc: Loc.new(meta), access_type: :brackets, value: key}, name}
@@ -120,17 +122,18 @@ defmodule Solid.Variable do
     case tokens do
       [{:open_square, _}, {:integer, meta, number}, {:close_square, _} | rest] ->
         access = %AccessLiteral{loc: Loc.new(meta), access_type: :brackets, value: number}
-        access(rest, [access | accesses], ["[#{number}]" | original_name])
+        name = "[" <> Integer.to_string(number) <> "]"
+        access(rest, [access | accesses], [name | original_name])
 
       [{:open_square, _}, {:string, meta, string, quotes}, {:close_square, _} | rest] ->
         access = %AccessLiteral{loc: Loc.new(meta), access_type: :brackets, value: string}
-        quotes = IO.chardata_to_string([quotes])
-        access(rest, [access | accesses], ["[#{quotes}#{string}#{quotes}]" | original_name])
+        name = "[" <> <<quotes>> <> string <> <<quotes>> <> "]"
+        access(rest, [access | accesses], [name | original_name])
 
       [{:open_square, _}, {:identifier, meta, _identifier} | _] ->
         with {:ok, variable, [{:close_square, _} | rest]} <- parse(tl(tokens)) do
           {access, name} = bracket_access(variable, meta)
-          access(rest, [access | accesses], ["[#{name}]" | original_name])
+          access(rest, [access | accesses], ["[" <> name <> "]" | original_name])
         else
           {:ok, _, rest} ->
             {:error, "Argument access mal terminated", Solid.Parser.meta_head(rest)}
@@ -141,7 +144,7 @@ defmodule Solid.Variable do
 
       [{:dot, _}, {:identifier, meta, identifier} | rest] ->
         access = %AccessLiteral{loc: Loc.new(meta), access_type: :dot, value: identifier}
-        access(rest, [access | accesses], [".#{identifier}" | original_name])
+        access(rest, [access | accesses], ["." <> identifier | original_name])
 
       [{:open_square, meta} | _rest] ->
         {:error, "Argument access expected", meta}

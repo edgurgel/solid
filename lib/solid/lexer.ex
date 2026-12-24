@@ -43,7 +43,7 @@ defmodule Solid.Lexer do
     # The actual whitespace control is handled elsewhere
     {text, column} = drop(text, column + 2, "-")
 
-    with {:ok, acc, text, line, column} <- tokenize(text, line, column, []),
+    with {:ok, acc, text, line, column} <- tokenize(text, line, column, [], :normal),
          {:ok, text, line, column} <- object_end(text, line, column) do
       {:ok, acc, %{context | rest: text, line: line, column: column}}
     end
@@ -56,6 +56,7 @@ defmodule Solid.Lexer do
           | {:end_liquid_tag, ParserContext.t()}
           | {:error, reason :: binary, rest :: binary, loc}
           | {:error, :not_expected_tag}
+          | {:error, :not_found}
   def tokenize_tag_start(context, opts \\ []) do
     allowed_tag_names = Keyword.get(opts, :allowed_tag_names, [])
 
@@ -72,7 +73,7 @@ defmodule Solid.Lexer do
     case text do
       <<"-%}", rest::binary>> ->
         {rest, line, column} = drop_all_whitespace(rest, line, column + 3)
-        {:end_liquid_tag, %{context | rest: rest, line: line, column: column}}
+        {:end_liquid_tag, %{context | mode: :normal, rest: rest, line: line, column: column}}
 
       <<"%}", rest::binary>> ->
         {:end_liquid_tag, %{context | mode: :normal, rest: rest, line: line, column: column + 2}}
@@ -120,12 +121,12 @@ defmodule Solid.Lexer do
   def tokenize_tag_end(context) do
     if context.mode == :liquid_tag do
       with {:ok, tokens, text, line, column} <-
-             tokenize_for_liquid_tag(context.rest, context.line, context.column, []) do
+             tokenize(context.rest, context.line, context.column, [], :liquid_tag) do
         {:ok, tokens, %{context | rest: text, line: line, column: column}}
       end
     else
       with {:ok, tokens, text, line, column} <-
-             tokenize(context.rest, context.line, context.column, []),
+             tokenize(context.rest, context.line, context.column, [], :normal),
            {:ok, text, line, column} <- tag_end(text, line, column) do
         {:ok, tokens, %{context | rest: text, line: line, column: column}}
       end
@@ -139,6 +140,7 @@ defmodule Solid.Lexer do
           | {:end_liquid_tag, ParserContext.t()}
           | {:error, reason :: binary, rest :: binary, loc}
           | {:error, :not_expected_tag}
+          | {:error, :not_found}
   def tokenize_tag(context, opts \\ []) do
     with {:ok, tag_name, context} <- tokenize_tag_start(context, opts),
          {:ok, tokens, context} <- tokenize_tag_end(context) do
@@ -208,11 +210,14 @@ defmodule Solid.Lexer do
     end
   end
 
-  # Inside a `{% liquid %}` tag the terminators are `%}` or a newline (which ends
-  # the individual sub-tag); otherwise the same contiguous-slice logic applies.
+  # Inside a `{% liquid %}` tag the terminators are `%}`, `-%}` or a newline (which
+  # ends the individual sub-tag); otherwise the same contiguous-slice logic applies.
   defp liquid_tag_name_end(text, len) do
     case text do
       <<"%}", _::binary>> ->
+        len
+
+      <<"-%}", _::binary>> ->
         len
 
       <<"\n", _::binary>> ->
@@ -240,153 +245,93 @@ defmodule Solid.Lexer do
     ?= => :assignment
   }
 
-  defp tokenize(text, line, column, acc) do
+  # `mode` is `:normal` for an object or a tag, and `:liquid_tag` inside a
+  # `{% liquid %}` tag. There `}}` and `-}}` close nothing, and a newline ends
+  # the sub-tag.
+  defp tokenize(text, line, column, acc, mode) do
     case text do
-      # End of object or tag
-      <<object_or_tag::binary-size(2), _rest::binary>> when object_or_tag in ["}}", "%}"] ->
-        acc = [{:end, build_loc(line, column)} | acc]
-        {:ok, Enum.reverse(acc), text, line, column}
-
-      # End of object or tag with whitespace control
-      <<object_or_tag::binary-size(3), _rest::binary>> when object_or_tag in ["-}}", "-%}"] ->
-        acc = [{:end, build_loc(line, column)} | acc]
-        {:ok, Enum.reverse(acc), text, line, column}
-
-      # Whitespace
-      <<c, rest::binary>> when c in @whitespace_bytes ->
-        tokenize(rest, line, column + 1, acc)
-
-      # Newline
-      <<"\n", rest::binary>> ->
-        tokenize(rest, line + 1, 1, acc)
-
-      # Comparison operators (two characters)
-      <<operator::binary-size(2), rest::binary>> when operator in @comparison_operators ->
-        acc = [{:comparison, build_loc(line, column), String.to_atom(operator)} | acc]
-        tokenize(rest, line, column + 2, acc)
-
-      # Special single-character tokens
-      <<special, rest::binary>> when is_map_key(@special_mapping, special) ->
-        acc = [{Map.fetch!(@special_mapping, special), build_loc(line, column)} | acc]
-        tokenize(rest, line, column + 1, acc)
-
-      # Comparison operators (single character)
-      <<operator, rest::binary>> when operator in ~c"<>" ->
-        acc = [{:comparison, build_loc(line, column), comparison_operator(operator)} | acc]
-        tokenize(rest, line, column + 1, acc)
-
-      # Single or double quotes
-      <<quote_char::binary-size(1), _rest::binary>> when quote_char in ["'", "\""] ->
-        with {:string, string_value, quotes, rest, end_line, end_column} <-
-               tokenize_string(text, line, column) do
-          acc = [{:string, build_loc(line, column), string_value, quotes} | acc]
-          tokenize(rest, end_line, end_column, acc)
-        end
-
-      # Numbers
-      <<"-", digit, after_digit::binary>> when digit in ?0..?9 ->
-        {type, len} = number_end(after_digit, 2)
-        number = binary_part(text, 0, len)
-        rest = binary_part(text, len, byte_size(text) - len)
-        acc = [number_token(type, build_loc(line, column), number) | acc]
-        tokenize(rest, line, column + len, acc)
-
-      <<digit, after_digit::binary>> when digit in ?0..?9 ->
-        {type, len} = number_end(after_digit, 1)
-        number = binary_part(text, 0, len)
-        rest = binary_part(text, len, byte_size(text) - len)
-        acc = [number_token(type, build_loc(line, column), number) | acc]
-        tokenize(rest, line, column + len, acc)
-
-      # Identifiers (special case for contains)
-      <<letter, _::binary>> when letter in ?a..?z or letter in ?A..?Z or letter == ?_ ->
-        len = identifier_end(text, 0)
-        identifier = binary_part(text, 0, len)
-        rest = binary_part(text, len, byte_size(text) - len)
-
-        identifier_or_contains =
-          case identifier do
-            "contains" -> {:comparison, build_loc(line, column), :contains}
-            _ -> {:identifier, build_loc(line, column), identifier}
-          end
-
-        tokenize(rest, line, column + len, [identifier_or_contains | acc])
-
-      # Empty string (end of input)
-      "" ->
-        {:error, "Tag or Object not properly terminated", "", %{line: line, column: column}}
-
-      # Unexpected character
-      _ ->
-        {:error, "Unexpected character '#{String.first(text)}'", text,
-         %{line: line, column: column}}
-    end
-  end
-
-  defp tokenize_for_liquid_tag(text, line, column, acc) do
-    case text do
-      # End of liquid tag
+      # End of tag
       <<"%}", _rest::binary>> ->
         acc = [{:end, build_loc(line, column)} | acc]
         {:ok, Enum.reverse(acc), text, line, column}
 
-      # End of liquid tag with whitespace control
+      # End of tag with whitespace control
       <<"-%}", _rest::binary>> ->
+        acc = [{:end, build_loc(line, column)} | acc]
+        {:ok, Enum.reverse(acc), text, line, column}
+
+      # End of object
+      <<"}}", _rest::binary>> when mode == :normal ->
+        acc = [{:end, build_loc(line, column)} | acc]
+        {:ok, Enum.reverse(acc), text, line, column}
+
+      # End of object with whitespace control
+      <<"-}}", _rest::binary>> when mode == :normal ->
         acc = [{:end, build_loc(line, column)} | acc]
         {:ok, Enum.reverse(acc), text, line, column}
 
       # Whitespace
       <<c, rest::binary>> when c in @whitespace_bytes ->
-        tokenize_for_liquid_tag(rest, line, column + 1, acc)
+        tokenize(rest, line, column + 1, acc, mode)
 
       # Newline means end of a tag when inside a liquid tag
-      <<"\n", rest::binary>> ->
+      <<"\n", rest::binary>> when mode == :liquid_tag ->
         acc = [{:end, build_loc(line, column)} | acc]
         {:ok, Enum.reverse(acc), rest, line + 1, 1}
+
+      # Newline
+      <<"\n", rest::binary>> ->
+        tokenize(rest, line + 1, 1, acc, mode)
 
       # Comparison operators (two characters)
       <<operator::binary-size(2), rest::binary>> when operator in @comparison_operators ->
         acc = [{:comparison, build_loc(line, column), String.to_atom(operator)} | acc]
-        tokenize_for_liquid_tag(rest, line, column + 2, acc)
+        tokenize(rest, line, column + 2, acc, mode)
 
       # Special single-character tokens
       <<special, rest::binary>> when is_map_key(@special_mapping, special) ->
         acc = [{Map.fetch!(@special_mapping, special), build_loc(line, column)} | acc]
-        tokenize_for_liquid_tag(rest, line, column + 1, acc)
+        tokenize(rest, line, column + 1, acc, mode)
 
       # Comparison operators (single character)
       <<operator, rest::binary>> when operator in ~c"<>" ->
         acc = [{:comparison, build_loc(line, column), comparison_operator(operator)} | acc]
-        tokenize_for_liquid_tag(rest, line, column + 1, acc)
+        tokenize(rest, line, column + 1, acc, mode)
 
       # Single or double quotes
-      <<quote_char::binary-size(1), _rest::binary>> when quote_char in ["'", "\""] ->
-        with {:string, string_value, quotes, rest, end_line, end_column} <-
-               tokenize_string(text, line, column) do
-          acc = [{:string, build_loc(line, column), string_value, quotes} | acc]
-          tokenize_for_liquid_tag(rest, end_line, end_column, acc)
+      <<quotes, after_quote::binary>> when quotes in [?', ?"] ->
+        case string_end(after_quote, quotes, line, column + 1, 0) do
+          {:ok, len, end_line, end_column} ->
+            value = binary_part(after_quote, 0, len)
+            rest = binary_part(after_quote, len + 1, byte_size(after_quote) - len - 1)
+            acc = [{:string, build_loc(line, column), value, quotes} | acc]
+            tokenize(rest, end_line, end_column, acc, mode)
+
+          {:error, reason} ->
+            {:error, reason, text, build_loc(line, column)}
         end
 
       # Numbers
       <<"-", digit, after_digit::binary>> when digit in ?0..?9 ->
         {type, len} = number_end(after_digit, 2)
         number = binary_part(text, 0, len)
-        rest = binary_part(text, len, byte_size(text) - len)
+        rest = binary_part(after_digit, len - 2, byte_size(after_digit) - len + 2)
         acc = [number_token(type, build_loc(line, column), number) | acc]
-        tokenize_for_liquid_tag(rest, line, column + len, acc)
+        tokenize(rest, line, column + len, acc, mode)
 
       <<digit, after_digit::binary>> when digit in ?0..?9 ->
         {type, len} = number_end(after_digit, 1)
         number = binary_part(text, 0, len)
-        rest = binary_part(text, len, byte_size(text) - len)
+        rest = binary_part(after_digit, len - 1, byte_size(after_digit) - len + 1)
         acc = [number_token(type, build_loc(line, column), number) | acc]
-        tokenize_for_liquid_tag(rest, line, column + len, acc)
+        tokenize(rest, line, column + len, acc, mode)
 
       # Identifiers (special case for contains)
-      <<letter, _::binary>> when letter in ?a..?z or letter in ?A..?Z or letter == ?_ ->
-        len = identifier_end(text, 0)
+      <<letter, after_letter::binary>>
+      when letter in ?a..?z or letter in ?A..?Z or letter == ?_ ->
+        len = identifier_end(after_letter, 1)
         identifier = binary_part(text, 0, len)
-        rest = binary_part(text, len, byte_size(text) - len)
+        rest = binary_part(after_letter, len - 1, byte_size(after_letter) - len + 1)
 
         identifier_or_contains =
           case identifier do
@@ -394,7 +339,7 @@ defmodule Solid.Lexer do
             _ -> {:identifier, build_loc(line, column), identifier}
           end
 
-        tokenize_for_liquid_tag(rest, line, column + len, [identifier_or_contains | acc])
+        tokenize(rest, line, column + len, [identifier_or_contains | acc], mode)
 
       # Empty string (end of input)
       "" ->
@@ -402,10 +347,15 @@ defmodule Solid.Lexer do
 
       # Unexpected character
       _ ->
-        {:error, "Unexpected character '#{String.first(text)}'", text,
+        {:error, "Unexpected character '" <> first_char(text) <> "'", text,
          %{line: line, column: column}}
     end
   end
+
+  # The first codepoint of the input, or its first byte when that is not valid UTF-8.
+  # Kept to plain binary matching so the lexer needs no Unicode tables.
+  defp first_char(<<char::utf8, _::binary>>), do: <<char::utf8>>
+  defp first_char(<<byte, _::binary>>), do: <<byte>>
 
   defp comparison_operator(?<), do: :<
   defp comparison_operator(?>), do: :>
@@ -466,29 +416,16 @@ defmodule Solid.Lexer do
       %Decimal{sign: sign, coef: :inf}
   end
 
-  defp tokenize_string(<<quotes, rest::binary>> = text, line, column) do
-    case string_end(rest, quotes, line, column + 1, 0) do
-      {:ok, len, end_line, end_column} ->
-        value = binary_part(rest, 0, len)
-        # Drop the content and the closing quote from the remaining input.
-        new_rest = binary_part(rest, len + 1, byte_size(rest) - len - 1)
-        {:string, value, quotes, new_rest, end_line, end_column}
-
-      {:error, reason} ->
-        {:error, reason, text, %{line: line, column: column}}
-    end
-  end
-
   # String contents are copied verbatim (no escaping), so the value is a
   # contiguous slice between the quotes. Count its byte length while tracking
   # line/column for the location metadata.
   defp string_end(text, quotes, line, column, len) do
     case text do
       "" ->
-        {:error, "String with #{[quotes]} not terminated"}
+        {:error, "String with " <> <<quotes>> <> " not terminated"}
 
       <<"\n", rest::binary>> ->
-        string_end(rest, quotes, line + 1, column, len + 1)
+        string_end(rest, quotes, line + 1, 1, len + 1)
 
       <<^quotes, _rest::binary>> ->
         {:ok, len, line, column + 1}

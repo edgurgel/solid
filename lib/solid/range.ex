@@ -26,15 +26,9 @@ defmodule Solid.Range do
 
   @spec parse(Lexer.tokens()) :: {:ok, t, Lexer.tokens()} | {:error, binary, Lexer.loc()}
   def parse(tokens) do
-    with [{:open_round, meta} | tokens] <- tokens,
-         {:ok, start, tokens} <- Argument.parse(tokens),
-         [{:dot, _}, {:dot, _} | tokens] <- tokens,
-         {:ok, finish, tokens} <- Argument.parse(tokens),
-         [{:close_round, _} | tokens] <- tokens do
-      {:ok, %__MODULE__{loc: Loc.new(meta), start: start, finish: finish}, tokens}
-    else
-      _ ->
-        {:error, "Range expected", Solid.Parser.meta_head(tokens)}
+    case Argument.parse(tokens) do
+      {:ok, %__MODULE__{} = range, rest} -> {:ok, range, rest}
+      _ -> {:error, "Range expected", Solid.Parser.meta_head(tokens)}
     end
   end
 end

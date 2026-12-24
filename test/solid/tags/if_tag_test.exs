@@ -285,6 +285,24 @@ defmodule Solid.Tags.IfTagTest do
                }
     end
 
+    test "elsif with an empty body keeps its condition" do
+      for {tag, end_tag} <- [{"if", "endif"}, {"unless", "endunless"}],
+          rest <- ["{% #{end_tag} %}", "{% else %}c{% #{end_tag} %}"] do
+        assert {:ok, %IfTag{elsifs: [{%Solid.UnaryCondition{}, []}]}, %ParserContext{rest: ""}} =
+                 parse("{% #{tag} a %}b{% elsif d %}" <> rest)
+      end
+    end
+
+    test "elsif with an empty body and an invalid condition" do
+      for rest <- ["{% endif %}", "{% else %}c{% endif %}"] do
+        assert parse("{% if a %}b{% elsif %}" <> rest) ==
+                 {:error, "Argument expected", %{line: 1, column: 21}}
+
+        assert parse("{% if a %}b{% elsif d e %}" <> rest) ==
+                 {:error, "Expected Condition", %{line: 1, column: 23}}
+      end
+    end
+
     test "expected endunless" do
       template = """
       {% unless true %}
@@ -438,6 +456,17 @@ defmodule Solid.Tags.IfTagTest do
       assert {[%Solid.Text{text: " elsif3 "}], ^context} = Renderable.render(tag, context, [])
     end
 
+    test "elsif clause with an empty body" do
+      template = "{% if false %}a{% elsif true %}{% else %}c{% endif %}"
+      assert template |> Solid.parse!() |> Solid.render!(%{}) |> to_string() == ""
+
+      template = "{% unless true %}a{% elsif true %}{% else %}c{% endunless %}"
+      assert template |> Solid.parse!() |> Solid.render!(%{}) |> to_string() == ""
+
+      template = "{% if false %}a{% elsif false %}{% else %}c{% endif %}"
+      assert template |> Solid.parse!() |> Solid.render!(%{}) |> to_string() == "c"
+    end
+
     test "if with filter in unary condition" do
       template = ~s<{% if items | size %} has items {% endif %}>
       context = %Solid.Context{vars: %{"items" => [1, 2, 3]}}
@@ -514,6 +543,65 @@ defmodule Solid.Tags.IfTagTest do
         "!{% if 1 %}\n\n{% assign bar = 'foo' %}\n{% if true %}\n\n    {% assign foo = 'bar' %}\n\n{% else %}\n    {{ '' }}\n{% endif %}\n\n\n{% endif %}!"
 
       assert render(template) == "!\n\n\n\n\n    \n\n\n\n\n!"
+    end
+  end
+
+  describe "errors in a condition that is not taken" do
+    defp render_strict(template, options, parse_options \\ []) do
+      {:error, errors, output} =
+        template |> Solid.parse!(parse_options) |> Solid.render(%{}, options)
+
+      {to_string(output), Enum.map(errors, &Exception.message/1)}
+    end
+
+    test "undefined variable in if" do
+      assert render_strict("{% if nope %}a{% endif %}", strict_variables: true) ==
+               {"", ["1: Undefined variable nope"]}
+
+      assert render_strict("{% if nope == 1 %}a{% else %}b{% endif %}", strict_variables: true) ==
+               {"b", ["1: Undefined variable nope"]}
+    end
+
+    test "undefined variable in unless" do
+      template = "{% unless nope or true %}a{% endunless %}"
+
+      assert render_strict(template, strict_variables: true) ==
+               {"", ["1: Undefined variable nope"]}
+    end
+
+    test "undefined variables in elsif, in order" do
+      template = "{% if a %}a{% elsif b %}b{% elsif c %}c{% else %}d{% endif %}{{ e }}"
+
+      assert render_strict(template, strict_variables: true) ==
+               {"d",
+                [
+                  "1: Undefined variable a",
+                  "1: Undefined variable b",
+                  "1: Undefined variable c",
+                  "1: Undefined variable e"
+                ]}
+    end
+
+    test "errors are kept when a later elsif is taken" do
+      template = "{% if a %}a{% elsif true %}b{% elsif c %}c{% endif %}"
+
+      assert render_strict(template, strict_variables: true) ==
+               {"b", ["1: Undefined variable a"]}
+    end
+
+    test "errors are kept when a later elsif fails" do
+      template = "{% if a %}a{% elsif 1 > 'a' %}b{% endif %}"
+      error = "Liquid error (line 1): comparison of Integer with String failed"
+
+      assert render_strict(template, strict_variables: true) ==
+               {error, ["1: Undefined variable a", error]}
+    end
+
+    test "undefined filter" do
+      template = "{% if 1 | nope == 2 %}a{% elsif 1 | nope2 == 2 %}b{% endif %}"
+
+      assert render_strict(template, [strict_filters: true], filters_in_conditional_tags: true) ==
+               {"", ["1: Undefined filter nope", "1: Undefined filter nope2"]}
     end
   end
 
