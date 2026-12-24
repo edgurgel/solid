@@ -116,19 +116,9 @@ defmodule Solid.Tags.IfTag do
     do: {:ok, Enum.reverse(acc), "else", context}
 
   defp parse_elsifs(starting_tag_name, "elsif", tokens, context, acc) do
-    tags = if starting_tag_name == "if", do: ~w(else endif), else: ~w(else endunless)
-
-    case Parser.maybe_tokenize_tag(tags, context) do
-      {:tag, tag_name, _tokens, context} ->
-        {:ok, Enum.reverse(acc), tag_name, context}
-
-      _ ->
-        with {:ok, condition} <- ConditionExpression.parse(tokens, context.opts),
-             {:ok, body, tag_name, tokens, context} <- parse_body(starting_tag_name, context) do
-          parse_elsifs(starting_tag_name, tag_name, tokens, context, [
-            {condition, body} | acc
-          ])
-        end
+    with {:ok, condition} <- ConditionExpression.parse(tokens, context.opts),
+         {:ok, body, tag_name, tokens, context} <- parse_body(starting_tag_name, context) do
+      parse_elsifs(starting_tag_name, tag_name, tokens, context, [{condition, body} | acc])
     end
   end
 
@@ -159,9 +149,8 @@ defmodule Solid.Tags.IfTag do
     alias Solid.Tags.IfTag
 
     def render(tag, context, options) do
-      eval_main_body!(tag, context, options)
-
-      eval_elsifs!(tag.elsifs, context, options)
+      context = eval_main_body!(tag, context, options)
+      context = eval_elsifs!(tag.elsifs, context, options)
 
       if tag.else_body do
         {tag.else_body, context}
@@ -175,7 +164,7 @@ defmodule Solid.Tags.IfTag do
     defp eval_main_body!(%IfTag{tag_name: :if} = tag, context, options) do
       case ConditionExpression.eval(tag.condition, context, options) do
         {:ok, result, context} ->
-          if result, do: throw({:result, tag.body, context})
+          if result, do: throw({:result, tag.body, context}), else: context
 
         {:error, exception, context} ->
           return_error(exception, context)
@@ -185,7 +174,7 @@ defmodule Solid.Tags.IfTag do
     defp eval_main_body!(%IfTag{tag_name: :unless} = tag, context, options) do
       case ConditionExpression.eval(tag.condition, context, options) do
         {:ok, result, context} ->
-          if !result, do: throw({:result, tag.body, context})
+          if result, do: context, else: throw({:result, tag.body, context})
 
         {:error, exception, context} ->
           return_error(exception, context)
@@ -193,10 +182,10 @@ defmodule Solid.Tags.IfTag do
     end
 
     defp eval_elsifs!(elsifs, context, options) do
-      Enum.each(elsifs, fn {condition, body} ->
+      Enum.reduce(elsifs, context, fn {condition, body}, context ->
         case ConditionExpression.eval(condition, context, options) do
           {:ok, result, context} ->
-            if result, do: throw({:result, body, context})
+            if result, do: throw({:result, body, context}), else: context
 
           {:error, exception, context} ->
             return_error(exception, context)

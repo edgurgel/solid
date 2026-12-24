@@ -41,3 +41,6 @@ literals that print the same keep separate state:
 [{% cycle 1, 'a' %}|{% cycle '1', 'a' %}|{% cycle 1, 'a' %}]
 [{% cycle true, 'b' %}|{% cycle 'true', 'b' %}|{% cycle true, 'b' %}]
 [{% cycle (3..4), 1 %}|{% cycle ('3'..4), 1 %}]
+a comma after the last value changes nothing, not even the state the tag shares:
+[{% cycle 'c', 'd', %}|{% cycle 'c', 'd' %}|{% cycle 'c', 'd', %}]
+[{% cycle "comma": 'c', 'd', %}|{% cycle "comma": 'c', 'd' %}|{% cycle 'e', %}]

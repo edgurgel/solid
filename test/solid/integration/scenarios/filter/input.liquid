@@ -119,6 +119,8 @@ last
 {{ does_not_exist | last }}
 {{ (1..3) | last }}
 {{ things | last }}
+{{ nested_array | last | join: ',' }}
+{{ var_empty_array | last }}
 
 floor
 
@@ -618,6 +620,14 @@ concat
 {{ array | concat: var | join: '#' }}
 {{ array | concat: unknown | join: '#' }}
 {{ unknown | concat: array | join: '#' }}
+{{ var_empty_array | concat: array | join: '#' }}
+{{ var_empty_string | concat: array | join: '#' }}
+{{ '' | concat: array | join: '#' }}
+{{ '' | concat: array | size }}
+{{ unknown | concat: nested_array | size }}
+{{ unknown | concat: nested_array | first | size }}
+{{ nested_array | concat: array | size }}
+{{ array | concat: nested_array | size }}
 {{ (1..3) | concat: 'foo' | join: '#' }}
 {{ (1..5) | concat: my_array | join: '#' }}
 
@@ -751,6 +761,8 @@ newline_to_br
 reverse
 
 {{ nested_array | reverse | join: '#' }}
+{{ nested_array | reverse | first }}
+{{ var_empty_array | reverse | first }}
 {{ words | reverse | join: '#' }}
 {{ my_numbers | reverse | join: '#' }}
 {{ true | reverse | join: '#' }}

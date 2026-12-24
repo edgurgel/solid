@@ -39,6 +39,10 @@ defmodule Solid.Tags.CycleTag do
         [{:end, _}] ->
           {:ok, Enum.reverse([argument | acc]), tokens}
 
+        # A comma may follow the last value
+        [{:comma, _}, {:end, _} = last] ->
+          {:ok, Enum.reverse([argument | acc]), [last]}
+
         [{:comma, _} | rest] ->
           parse_values(rest, [argument | acc])
 

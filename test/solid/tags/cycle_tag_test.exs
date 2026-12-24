@@ -65,6 +65,27 @@ defmodule Solid.Tags.CycleTagTest do
              }
     end
 
+    test "trailing comma" do
+      assert {:ok, %CycleTag{name: nil, values: [%Solid.Literal{value: "a"}]}, _} =
+               parse(~s<{% cycle "a", %}>)
+
+      assert {:ok,
+              %CycleTag{
+                name: %Solid.Literal{value: "c1"},
+                values: [%Solid.Literal{value: "a"}, %Solid.Literal{value: "b"}]
+              }, %ParserContext{rest: "", column: 28}} = parse(~s<{% cycle "c1": "a", "b", %}>)
+    end
+
+    test "a comma needs a value before it" do
+      for {template, column} <- [
+            {~s<{% cycle , %}>, 10},
+            {~s<{% cycle "a",, %}>, 14},
+            {~s<{% cycle "c1": , %}>, 16}
+          ] do
+        assert parse(template) == {:error, "Argument expected", %{line: 1, column: column}}
+      end
+    end
+
     test "error" do
       template = ~s<{% cycle - %}>
 

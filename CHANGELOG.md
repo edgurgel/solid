@@ -1,5 +1,12 @@
 # Unreleased
 
+## Enhancements
+
+* The lexer no longer needs Unicode tables to report an unexpected character. The message quotes
+  the character's first codepoint, so a character made of several codepoints, such as `@`
+  followed by a combining accent or an emoji family, is quoted only up to its first codepoint.
+  Other characters, and bytes that are not valid UTF-8, are quoted as before
+
 ## Bug fixes
 
 * `url_decode` is an error when the decoded text is not valid UTF-8, as in Liquid.
@@ -16,6 +23,22 @@
 * `date` supports `%k` and `%l` (the hour padded with a space), `%L` and `%N` (the fraction of the
   second), and `%V`, `%G` and `%g` (the ISO 8601 week and its year). A format with any of them used
   to render nothing
+* After a string literal that spans lines, the lexer reported columns counted on from the line the
+  string started on. Columns now restart at 1 after each newline inside the string, so tokens and
+  errors after it point at the right place. For `{{ "a` and `b" | | }}` on two lines, "Filter
+  expected" was reported at line 2, column 9 and is now reported at line 2, column 4
+* A `liquid` tag closed by `-%}` right after a tag name, such as `{% liquid if a` / `endif-%}`
+  on two lines, no longer returns a parse error. The `-` was read as part of the name (`endif-`)
+* An `elsif` with nothing between it and the next `else`, `endif` or `endunless` is no longer
+  ignored. `{% if false %}a{% elsif true %}{% else %}c{% endif %}` used to render `c` and now renders
+  nothing, as in Liquid. An invalid condition there, such as `{% elsif %}{% endif %}`, is now a
+  parse error
+* Errors found in the condition of an `if`, `unless` or `elsif` are kept when its branch is not
+  rendered. With `strict_variables: true`, `{% if missing %}a{% endif %}` used to report nothing and
+  now reports `missing` as undefined, as in Liquid. The same goes for `strict_filters: true` when
+  `filters_in_conditional_tags` is on
+* `cycle` accepts a comma after its last value, as in Liquid. `{% cycle "odd", "even", %}` used to
+  be a parse error
 
 # 1.5.3 (2026-12-18)
 

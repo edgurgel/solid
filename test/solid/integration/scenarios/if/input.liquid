@@ -298,3 +298,6 @@ only numbers and strings have an order:
 {% if 'a' > one %}T{% else %}F{% endif %}
 {% if one > 'a' %}T{% else %}F{% endif %}
 {% unless true_value > one %}T{% else %}F{% endunless %}{% if true_value > one or one == 1 %}T{% else %}F{% endif %}
+elsif with an empty body:
+[{% if false %}A{% elsif true %}{% else %}F{% endif %}][{% if false %}A{% elsif false %}{% else %}F{% endif %}][{% if false %}A{% elsif true %}{% endif %}]
+[{% unless true %}A{% elsif true %}{% else %}F{% endunless %}][{% if false %}A{% elsif false %}B{% elsif true %}{% else %}F{% endif %}][{% if false %}A{% elsif 1 > 'a' %}{% else %}F{% endif %}]

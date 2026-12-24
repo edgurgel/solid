@@ -79,3 +79,14 @@ endif
 {%- liquid liquid liquid echo "deep" -%}
 
 {% liquid liquid %}
+
+{% liquid
+  if true
+    echo "closed right after the tag name"
+  endif-%}
+
+  trimmed
+{% liquid
+  for i in (1..2)
+    echo i
+  endfor-%}   trimmed

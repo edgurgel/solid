@@ -25,9 +25,14 @@ defmodule Solid.Argument do
   end
 
   defp parse_range(tokens) do
-    case Solid.Range.parse(tokens) do
-      {:ok, range, rest} -> {:ok, range, rest}
-      {:error, _, _} -> parse_variable(tokens)
+    with [{:open_round, meta} | rest] <- tokens,
+         {:ok, start, rest} <- parse(rest),
+         [{:dot, _}, {:dot, _} | rest] <- rest,
+         {:ok, finish, rest} <- parse(rest),
+         [{:close_round, _} | rest] <- rest do
+      {:ok, %Solid.Range{loc: Loc.new(meta), start: start, finish: finish}, rest}
+    else
+      _ -> parse_variable(tokens)
     end
   end
 
