@@ -1,2 +1,2 @@
 ex_fuzz v1
-{"{{ product.pricduct.title }}: {{ proe | times}}", %{"product" => false}}
+{"{{ product.pricduct.title }}: {{ proe | times}}", %{"product" => false}, false}
