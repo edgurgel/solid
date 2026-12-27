@@ -17,35 +17,24 @@ defmodule Solid.Argument do
 
   @spec parse(Lexer.tokens()) ::
           {:ok, t, Lexer.tokens()} | {:error, binary, Lexer.loc()}
-  def parse(tokens) do
-    case Literal.parse(tokens) do
-      {:ok, literal, rest} -> {:ok, literal, rest}
-      {:error, _, _} -> parse_range(tokens)
-    end
-  end
-
-  defp parse_range(tokens) do
-    with [{:open_round, meta} | rest] <- tokens,
-         {:ok, start, rest} <- parse(rest),
-         [{:dot, _}, {:dot, _} | rest] <- rest,
-         {:ok, finish, rest} <- parse(rest),
-         [{:close_round, _} | rest] <- rest do
+  def parse([{:open_round, meta} | rest]) do
+    with {:ok, start, [{:dot, _}, {:dot, _} | rest]} <- parse(rest),
+         {:ok, finish, [{:close_round, _} | rest]} <- parse(rest) do
       {:ok, %Solid.Range{loc: Loc.new(meta), start: start, finish: finish}, rest}
     else
-      _ -> parse_variable(tokens)
+      _ -> {:error, "Argument expected", meta}
     end
   end
 
-  defp parse_variable(tokens) do
+  def parse([{type, _, _} | _] = tokens) when type in [:integer, :float],
+    do: Literal.parse(tokens)
+
+  def parse([{:string, _, _, _} | _] = tokens), do: Literal.parse(tokens)
+
+  def parse(tokens) do
     case Variable.parse(tokens) do
-      {:ok, var, rest} ->
-        {:ok, var, rest}
-
-      {:error, "Variable expected", meta} ->
-        {:error, "Argument expected", meta}
-
-      {:error, reason, meta} ->
-        {:error, reason, meta}
+      {:error, "Variable expected", meta} -> {:error, "Argument expected", meta}
+      result -> result
     end
   end
 
@@ -158,32 +147,36 @@ defmodule Solid.Argument do
     {:ok, stringify!(value), context}
   end
 
-  defp stringify!(value) when is_list(value) do
+  @doc false
+  def stringify!(value) when is_binary(value), do: value
+  def stringify!(value) when is_integer(value), do: Integer.to_string(value)
+
+  def stringify!(value) when is_list(value) do
     value
     |> List.flatten()
     |> Enum.map_join(&stringify!/1)
   end
 
-  defp stringify!(value) when is_float(value), do: Solid.NumberHelper.float_to_string(value)
+  def stringify!(value) when is_float(value), do: Solid.NumberHelper.float_to_string(value)
 
-  defp stringify!(%Decimal{} = value), do: Solid.NumberHelper.decimal_to_string(value)
+  def stringify!(%Decimal{} = value), do: Solid.NumberHelper.decimal_to_string(value)
 
-  defp stringify!(value) when is_map(value) and not is_struct(value) do
+  def stringify!(value) when is_map(value) and not is_struct(value) do
     Solid.Inspect.inspect(value)
   end
 
-  defp stringify!(%Literal.Empty{}), do: ""
-  defp stringify!(%Literal.Blank{}), do: ""
+  def stringify!(%Literal.Empty{}), do: ""
+  def stringify!(%Literal.Blank{}), do: ""
 
-  defp stringify!(range) when is_struct(range, Range) do
+  def stringify!(range) when is_struct(range, Range) do
     "#{range.first}..#{range.last}"
   end
 
-  defp stringify!(two_tuple) when is_tuple(two_tuple) and tuple_size(two_tuple) == 2 do
+  def stringify!(two_tuple) when is_tuple(two_tuple) and tuple_size(two_tuple) == 2 do
     "#{elem(two_tuple, 0)}#{elem(two_tuple, 1)}"
   end
 
-  defp stringify!(value), do: to_string(value)
+  def stringify!(value), do: to_string(value)
 
   @default_scopes [:iteration_vars, :vars, :counter_vars]
   @blank_literals [Literal.Blank, Literal.Empty]
@@ -295,46 +288,56 @@ defmodule Solid.Argument do
   defp apply_filters(input, [], context, _opts), do: {:ok, input, context}
 
   defp apply_filters(input, [filter | filters], context, opts) do
-    %Filter{
-      loc: loc,
-      function: filter,
-      positional_arguments: args,
-      named_arguments: named_args
-    } = filter
+    {args, context} = filter_args(input, filter, context, opts)
 
-    {values, context} =
-      Enum.reduce(args, {[], context}, fn arg, {values, context} ->
-        {:ok, value, context} = get(arg, context, [], opts)
+    case StandardFilter.apply(filter.function, args, filter.loc, opts) do
+      {:ok, value} ->
+        apply_filters(value, filters, context, opts)
 
-        {[value | values], context}
-      end)
-
-    {named_values, context} =
-      Enum.reduce(named_args, {%{}, context}, fn {key, value}, {named_values, context} ->
-        {:ok, named_value, context} = get(value, context, [], opts)
-
-        {Map.put(named_values, key, named_value), context}
-      end)
-
-    filter_args =
-      if named_values != %{} do
-        [input | Enum.reverse(values)] ++ [named_values]
-      else
-        [input | Enum.reverse(values)]
-      end
-
-    filter
-    |> StandardFilter.apply(filter_args, loc, opts)
-    |> case do
-      # An unknown filter under `strict_filters`: the error is collected and the value kept
       {:error, exception, value} ->
         {:ok, value, Context.put_errors(context, exception)}
 
       {:error, exception} ->
         {:error, exception, Context.put_errors(context, exception)}
-
-      {:ok, value} ->
-        apply_filters(value, filters, context, opts)
     end
+  end
+
+  defp filter_args(input, %{positional_arguments: args, named_arguments: named}, context, opts)
+       when map_size(named) == 0 do
+    case args do
+      [] ->
+        {[input], context}
+
+      [%Literal{value: value}] when not is_struct(value) ->
+        {[input, value], context}
+
+      [arg] ->
+        {:ok, value, context} = get(arg, context, [], opts)
+        {[input, value], context}
+
+      args ->
+        {values, context} = positional_args(args, context, opts)
+        {[input | values], context}
+    end
+  end
+
+  defp filter_args(input, filter, context, opts) do
+    {values, context} = positional_args(filter.positional_arguments, context, opts)
+
+    {named, context} =
+      Enum.reduce(filter.named_arguments, {%{}, context}, fn {key, arg}, {named, context} ->
+        {:ok, value, context} = get(arg, context, [], opts)
+        {Map.put(named, key, value), context}
+      end)
+
+    args = if named == %{}, do: values, else: values ++ [named]
+    {[input | args], context}
+  end
+
+  defp positional_args(args, context, opts) do
+    Enum.map_reduce(args, context, fn arg, context ->
+      {:ok, value, context} = get(arg, context, [], opts)
+      {value, context}
+    end)
   end
 end

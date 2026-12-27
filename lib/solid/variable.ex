@@ -43,26 +43,29 @@ defmodule Solid.Variable do
     end
   end
 
-  defp do_parse_identifier(identifier, meta, rest) do
-    with {:ok, rest, accesses, accesses_original_name} <- access(rest) do
-      if identifier in @literals and accesses == [] do
-        {:ok, %Literal{loc: Loc.new(meta), value: literal(identifier)}, rest}
-      else
-        original_name =
-          case accesses_original_name do
-            [] -> identifier
-            parts -> IO.iodata_to_binary([identifier | parts])
-          end
-
-        {:ok,
-         %__MODULE__{
-           loc: Loc.new(meta),
-           identifier: identifier,
-           accesses: accesses,
-           original_name: original_name
-         }, rest}
-      end
+  defp do_parse_identifier(identifier, meta, [{kind, _} | _] = rest)
+       when kind in [:dot, :open_square] do
+    with {:ok, rest, accesses, parts} <- access(rest) do
+      name = IO.iodata_to_binary([identifier | parts])
+      variable(identifier, meta, accesses, name, rest)
     end
+  end
+
+  defp do_parse_identifier(identifier, meta, rest),
+    do: variable(identifier, meta, [], identifier, rest)
+
+  # A range delimiter (..) starts with a dot but adds no access.
+  defp variable(identifier, meta, [], _name, rest) when identifier in @literals,
+    do: {:ok, %Literal{loc: Loc.new(meta), value: literal(identifier)}, rest}
+
+  defp variable(identifier, meta, accesses, name, rest) do
+    {:ok,
+     %__MODULE__{
+       loc: Loc.new(meta),
+       identifier: identifier,
+       accesses: accesses,
+       original_name: name
+     }, rest}
   end
 
   @doc """

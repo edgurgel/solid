@@ -56,11 +56,16 @@ defmodule Solid.Tags.CycleTag do
     def render(tag, context, options) do
       {context, result} = Solid.Context.run_cycle(context, tag.name, tag.values)
 
-      if result do
-        {:ok, value, context} = Argument.render(result, context, [], options)
-        {[value], context}
-      else
-        {[], context}
+      case result do
+        %Solid.Literal{value: value} when is_binary(value) ->
+          {[value], context}
+
+        nil ->
+          {[], context}
+
+        _ ->
+          {:ok, value, context} = Argument.render(result, context, [], options)
+          {[value], context}
       end
     end
   end

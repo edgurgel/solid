@@ -95,9 +95,9 @@ defmodule Solid.ConditionExpression do
         options
       )
 
-    case BinaryCondition.eval({left_argument, condition.operator, right_argument}) do
-      {:ok, result} -> eval_child_condition(result, condition, context, options)
+    case BinaryCondition.eval_op(left_argument, condition.operator, right_argument) do
       {:error, reason} -> {:error, build_error(reason, condition.loc), context}
+      result -> eval_child_condition(result, condition, context, options)
     end
   end
 

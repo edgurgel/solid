@@ -146,56 +146,31 @@ defmodule Solid.Tags.IfTag do
   end
 
   defimpl Solid.Renderable do
-    alias Solid.Tags.IfTag
-
     def render(tag, context, options) do
-      context = eval_main_body!(tag, context, options)
-      context = eval_elsifs!(tag.elsifs, context, options)
-
-      if tag.else_body do
-        {tag.else_body, context}
-      else
-        {[], context}
-      end
-    catch
-      {:result, result, context} -> {result, context}
-    end
-
-    defp eval_main_body!(%IfTag{tag_name: :if} = tag, context, options) do
       case ConditionExpression.eval(tag.condition, context, options) do
-        {:ok, result, context} ->
-          if result, do: throw({:result, tag.body, context}), else: context
+        {:ok, result, updated} when result == (tag.tag_name == :if) ->
+          {tag.body, updated}
 
-        {:error, exception, context} ->
-          return_error(exception, context)
+        {:ok, _, updated} ->
+          eval_elsifs(tag.elsifs, tag.else_body, updated, options)
+
+        {:error, exception, updated} ->
+          return_error(exception, updated)
       end
     end
 
-    defp eval_main_body!(%IfTag{tag_name: :unless} = tag, context, options) do
-      case ConditionExpression.eval(tag.condition, context, options) do
-        {:ok, result, context} ->
-          if result, do: context, else: throw({:result, tag.body, context})
+    defp eval_elsifs([], else_body, context, _options), do: {else_body || [], context}
 
-        {:error, exception, context} ->
-          return_error(exception, context)
+    defp eval_elsifs([{condition, body} | rest], else_body, context, options) do
+      case ConditionExpression.eval(condition, context, options) do
+        {:ok, true, updated} -> {body, updated}
+        {:ok, false, updated} -> eval_elsifs(rest, else_body, updated, options)
+        {:error, exception, updated} -> return_error(exception, updated)
       end
-    end
-
-    defp eval_elsifs!(elsifs, context, options) do
-      Enum.reduce(elsifs, context, fn {condition, body}, context ->
-        case ConditionExpression.eval(condition, context, options) do
-          {:ok, result, context} ->
-            if result, do: throw({:result, body, context}), else: context
-
-          {:error, exception, context} ->
-            return_error(exception, context)
-        end
-      end)
     end
 
     defp return_error(exception, context) do
-      context = Solid.Context.put_errors(context, exception)
-      throw({:result, Exception.message(exception), context})
+      {Exception.message(exception), Solid.Context.put_errors(context, exception)}
     end
   end
 end

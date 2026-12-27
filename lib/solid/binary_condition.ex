@@ -27,6 +27,22 @@ defmodule Solid.BinaryCondition do
   @relational_operators [:<, :<=, :>, :>=]
   @calendar_types [Date, DateTime, NaiveDateTime, Time]
 
+  @doc false
+  @spec eval_op(term, Solid.Lexer.operator(), term) :: boolean | {:error, binary}
+  def eval_op(left, :==, right) when not is_struct(left) and not is_struct(right),
+    do: left == right
+
+  def eval_op(left, op, right)
+      when op in @not_equal_operators and not is_struct(left) and not is_struct(right),
+      do: left != right
+
+  def eval_op(left, op, right) do
+    case eval({left, op, right}) do
+      {:ok, result} -> result
+      error -> error
+    end
+  end
+
   @spec eval({term, Solid.Lexer.operator(), term}) :: {:ok, boolean} | {:error, binary}
 
   def eval({v1, op, v2}) when op in @relational_operators, do: eval_order(v1, op, v2)
@@ -104,9 +120,11 @@ defmodule Solid.BinaryCondition do
 
   # Only two numbers, two strings or two dates of the same type have an order. A number against
   # a string is an error, and any other pair is false
-  defp eval_order(v1, op, v2)
-       when (is_number(v1) and is_number(v2)) or (is_binary(v1) and is_binary(v2)),
-       do: {:ok, apply(Kernel, op, [v1, v2])}
+  for op <- @relational_operators do
+    defp eval_order(v1, unquote(op), v2)
+         when (is_number(v1) and is_number(v2)) or (is_binary(v1) and is_binary(v2)),
+         do: {:ok, unquote(op)(v1, v2)}
+  end
 
   defp eval_order(%Decimal{} = v1, op, v2) when is_number(v2) or is_struct(v2, Decimal),
     do: compare_decimals(v1, op, v2)

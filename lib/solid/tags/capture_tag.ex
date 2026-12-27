@@ -27,12 +27,26 @@ defmodule Solid.Tags.CaptureTag do
 
   defimpl Solid.Renderable do
     def render(tag, context, options) do
-      {captured, context} = Solid.render(tag.body, context, options)
+      {captured, context} =
+        case tag.body do
+          [] ->
+            {"", context}
 
-      context = %{
-        context
-        | vars: Map.put(context.vars, to_string(tag.argument), IO.iodata_to_binary(captured))
-      }
+          [%Solid.Text{text: text}] ->
+            {text, context}
+
+          body ->
+            {rendered, context} = Solid.render(body, context, options)
+            {IO.iodata_to_binary(rendered), context}
+        end
+
+      key =
+        case tag.argument do
+          %Solid.Variable{original_name: name} -> name
+          other -> to_string(other)
+        end
+
+      context = %{context | vars: Map.put(context.vars, key, captured)}
 
       {[], context}
     end

@@ -35,13 +35,15 @@ defmodule Solid.Lexer do
   @whitespace_bytes ~c" \f\r\t\v"
   @whitespace_nl_bytes ~c" \f\r\t\v\n"
 
+  @compile {:inline, drop_trim_marker: 2, build_loc: 2, object_end: 3, tag_end: 3}
+
   @doc "Tokenize the input text inside an object"
   @spec tokenize_object(ParserContext.t()) ::
           {:ok, tokens, ParserContext.t()}
           | {:error, reason :: binary, rest :: binary, loc}
   def tokenize_object(%ParserContext{rest: "{{" <> text, line: line, column: column} = context) do
     # The actual whitespace control is handled elsewhere
-    {text, column} = drop(text, column + 2, "-")
+    {text, column} = drop_trim_marker(text, column + 2)
 
     with {:ok, acc, text, line, column} <- tokenize(text, line, column, [], :normal),
          {:ok, text, line, column} <- object_end(text, line, column) do
@@ -96,7 +98,7 @@ defmodule Solid.Lexer do
          allowed_tag_names
        ) do
     # The actual whitespace control is handled elsewhere
-    {text, column} = drop(text, column + 2, "-")
+    {text, column} = drop_trim_marker(text, column + 2)
     {text, line, column} = drop_all_whitespace(text, line, column)
 
     with {:ok, tag_name, text, line, column} <- tag_name(text, line, column, []),
@@ -175,11 +177,10 @@ defmodule Solid.Lexer do
   # just count its byte length and let the caller slice it out with binary_part/3.
   defp tag_name_end(text, len) do
     case text do
-      <<tag_or_object_end::binary-size(2), _::binary>> when tag_or_object_end in ["%}", "}}"] ->
+      <<c, ?}, _::binary>> when c in [?}, ?%] ->
         len
 
-      <<tag_or_object_ws_end::binary-size(3), _::binary>>
-      when tag_or_object_ws_end in ["-%}", "-}}"] ->
+      <<"-", c, ?}, _::binary>> when c in [?}, ?%] ->
         len
 
       <<char, rest::binary>> when char not in @whitespace_nl_bytes ->
@@ -231,7 +232,11 @@ defmodule Solid.Lexer do
     end
   end
 
-  @comparison_operators ["==", "!=", "<>", "<=", ">="]
+  # Compare two bytes directly without allocating a binary for every token.
+  @comparison_operators (for op <- [:==, :!=, :<>, :<=, :>=], into: %{} do
+                           <<bytes::16>> = Atom.to_string(op)
+                           {bytes, op}
+                         end)
 
   @special_mapping %{
     ?. => :dot,
@@ -284,8 +289,12 @@ defmodule Solid.Lexer do
         tokenize(rest, line + 1, 1, acc, mode)
 
       # Comparison operators (two characters)
-      <<operator::binary-size(2), rest::binary>> when operator in @comparison_operators ->
-        acc = [{:comparison, build_loc(line, column), String.to_atom(operator)} | acc]
+      <<operator::16, rest::binary>> when is_map_key(@comparison_operators, operator) ->
+        acc = [
+          {:comparison, build_loc(line, column), Map.fetch!(@comparison_operators, operator)}
+          | acc
+        ]
+
         tokenize(rest, line, column + 2, acc, mode)
 
       # Special single-character tokens
@@ -371,7 +380,7 @@ defmodule Solid.Lexer do
         identifier_end(rest, len + 1)
 
       # Checking if the dash belongs to the whitespace control or the identifier
-      <<"-", object_or_tag::binary-size(2), _::binary>> when object_or_tag in ["}}", "%}"] ->
+      <<"-", c, ?}, _::binary>> when c in [?}, ?%] ->
         len
 
       <<"-", rest::binary>> ->
@@ -465,8 +474,8 @@ defmodule Solid.Lexer do
 
   defp build_loc(line, column), do: %{line: line, column: column}
 
-  defp drop(<<char::binary-size(1), rest::binary>>, column, char), do: {rest, column + 1}
-  defp drop(text, column, _char), do: {text, column}
+  defp drop_trim_marker(<<"-", rest::binary>>, column), do: {rest, column + 1}
+  defp drop_trim_marker(text, column), do: {text, column}
 
   defp drop_all_whitespace(<<"\n", rest::binary>>, line, _column) do
     drop_all_whitespace(rest, line + 1, 1)

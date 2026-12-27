@@ -30,26 +30,29 @@ defmodule Solid.Tags.CounterTag do
     end
   end
 
+  @doc false
+  def count(operation, key, value, _loc, context) when is_number(value) do
+    {output, value} =
+      case operation do
+        :increment -> {value, value + 1}
+        :decrement -> {value - 1, value - 1}
+      end
+
+    context = %{context | counter_vars: Map.put(context.counter_vars, key, value)}
+    text = if is_integer(output), do: Integer.to_string(output), else: to_string(output)
+    {[text], context}
+  end
+
+  def count(_operation, _key, _value, loc, context) do
+    exception = %Solid.ArgumentError{loc: loc, message: "internal"}
+    {[Exception.message(exception)], Solid.Context.put_errors(context, exception)}
+  end
+
   defimpl Solid.Renderable do
     def render(tag, context, _options) do
       key = to_string(tag.argument)
-
-      case Solid.Context.get_counter(context, [key]) || 0 do
-        value when is_number(value) ->
-          {output, value} =
-            case tag.operation do
-              :increment -> {value, value + 1}
-              :decrement -> {value - 1, value - 1}
-            end
-
-          context = %{context | counter_vars: Map.put(context.counter_vars, key, value)}
-          {[to_string(output)], context}
-
-        # Only numbers can be counted: anything else is an error and leaves the value as it is
-        _ ->
-          exception = %Solid.ArgumentError{loc: tag.loc, message: "internal"}
-          {[Exception.message(exception)], Solid.Context.put_errors(context, exception)}
-      end
+      value = Solid.Context.get_counter(context, [key]) || 0
+      Solid.Tags.CounterTag.count(tag.operation, key, value, tag.loc, context)
     end
   end
 end
