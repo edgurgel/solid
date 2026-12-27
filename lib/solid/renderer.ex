@@ -1,7 +1,17 @@
 defmodule Solid.Renderer do
   @moduledoc false
 
-  alias Solid.{Argument, BinaryCondition, Context, Object, Renderable, FilterDispatch, Text}
+  alias Solid.{
+    Argument,
+    BinaryCondition,
+    Context,
+    FilterDispatch,
+    Object,
+    Partial,
+    Renderable,
+    Text
+  }
+
   alias Solid.Tags.{BreakTag, ContinueTag, CounterTag, ForTag, RenderTag}
 
   # Run prepared instructions and raw parse tree entries in the same pass.
@@ -65,6 +75,19 @@ defmodule Solid.Renderer do
 
   defp run([{:emit, output} | rest], vars, context, binding, opts, acc),
     do: run(rest, vars, context, binding, opts, [output | acc])
+
+  defp run([{:render, name, args, loc} | rest], vars, context, binding, opts, acc) do
+    {output, context} =
+      case Partial.load(name, loc, context, opts) do
+        {:ok, template, context, partial_opts} ->
+          render_partial(args, template, vars, context, binding, partial_opts)
+
+        {:error, output, context} ->
+          {List.wrap(output), context}
+      end
+
+    run(rest, vars, context, binding, opts, [output | acc])
+  end
 
   defp run([{:cycle, name, cycle} | rest], vars, context, binding, opts, acc) do
     {context, literal} = Context.advance_cycle(context, name, cycle)
@@ -140,6 +163,30 @@ defmodule Solid.Renderer do
       end
 
     run(rest, vars, context, binding, opts, [result | acc])
+  end
+
+  defp render_partial({:for, key, expr}, template, vars, context, binding, opts) do
+    case value(expr, vars, context, binding) do
+      items when is_list(items) ->
+        Partial.render_for(template, items, key, context, opts)
+
+      item ->
+        {row, context} = Partial.render(template, %{key => item}, context, opts)
+        {[row], context}
+    end
+  end
+
+  defp render_partial({:args, static, pairs}, template, vars, context, binding, opts) do
+    args = bindings(pairs, static, vars, context, binding)
+    {row, context} = Partial.render(template, args, context, opts)
+    {[row], context}
+  end
+
+  defp bindings([], acc, _, _, _), do: acc
+
+  defp bindings([{key, expr} | rest], acc, vars, context, binding) do
+    acc = Map.put(acc, key, value(expr, vars, context, binding))
+    bindings(rest, acc, vars, context, binding)
   end
 
   @compile {:inline, emit: 8}
@@ -364,7 +411,16 @@ defmodule Solid.Renderer do
 
   defp value({:filter, name, loc, input, args, named}, vars, context, binding) do
     input = value(input, vars, context, binding)
-    args = Enum.map(args, &value(&1, vars, context, binding))
+
+    # Most custom filters take at most two positional arguments. Keep
+    # their evaluation in order without allocating a mapping closure.
+    args =
+      case args do
+        [] -> []
+        [a] -> [value(a, vars, context, binding)]
+        [a, b] -> [value(a, vars, context, binding), value(b, vars, context, binding)]
+        _ -> Enum.map(args, &value(&1, vars, context, binding))
+      end
 
     args =
       case named do
@@ -382,10 +438,14 @@ defmodule Solid.Renderer do
   defp dispatch(name, args, loc, context) do
     case FilterDispatch.apply_filter(name, args, loc, context.filter_config) do
       {:ok, result} -> result
-      {:error, error} -> throw({:filter_error, error})
-      {:error, error, fallback} -> throw({:filter_error, error, fallback})
+      {:error, error} -> throw({:filter_error, locate(error)})
+      {:error, error, fallback} -> throw({:filter_error, locate(error), fallback})
     end
   end
+
+  # The partial scanner defers source positions until a filter fails.
+  defp locate(%{loc: {_, _} = loc} = error), do: %{error | loc: Solid.Parser.filter_location(loc)}
+  defp locate(error), do: error
 
   @compile {:inline, binary_filter: 4}
   defp binary_filter({"default", _}, _, a, _) when is_binary(a) and a != "", do: a
@@ -412,13 +472,22 @@ defmodule Solid.Renderer do
       fun.(unquote_splicing(args))
     rescue
       e in Solid.ArgumentError ->
-        throw({:filter_error, %{e | loc: loc}})
+        throw({:filter_error, %{e | loc: Solid.Parser.filter_location(loc)}})
 
       UndefinedFunctionError ->
-        throw({:filter_error, FilterDispatch.undefined_call_error(fun, loc)})
+        throw(
+          {:filter_error,
+           FilterDispatch.undefined_call_error(fun, Solid.Parser.filter_location(loc))}
+        )
 
       e in ArgumentError ->
-        throw({:filter_error, %Solid.ArgumentError{message: Exception.message(e), loc: loc}})
+        throw(
+          {:filter_error,
+           %Solid.ArgumentError{
+             message: Exception.message(e),
+             loc: Solid.Parser.filter_location(loc)
+           }}
+        )
     end
   end
 
@@ -461,6 +530,12 @@ defmodule Solid.Renderer do
         fetch(context.counter_vars, key, keys)
     end
   end
+
+  defp scoped(nil, []), do: :next
+  defp scoped(item, []) when plain(item), do: {:ok, item}
+
+  defp scoped(data, [key | keys]) when is_map_key(data, key) and not is_struct(data),
+    do: scoped(:erlang.map_get(key, data), keys)
 
   defp scoped(item, keys) do
     case Solid.Matcher.match(item, keys) do

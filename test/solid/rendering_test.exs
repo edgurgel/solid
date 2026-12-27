@@ -229,6 +229,20 @@ defmodule Solid.RenderingTest do
     end
   end
 
+  test "a single output keeps the requested matcher, scope order and strict errors" do
+    template = Solid.parse!("{{ profile.name }}")
+    data = %{"profile" => %{"name" => "Ana"}}
+    opts = [strict_variables: true, matcher_module: TrackingMatcher]
+
+    assert {:ok, ["Ana"], []} = Solid.render(template, data, opts)
+    assert_received {:read, ^data, ["profile", "name"]}
+
+    assert {:error, [%Solid.UndefinedVariableError{variable: ["profile", "name"]}], [""]} =
+             Solid.render(template, data, [scopes: [:vars]] ++ opts)
+
+    refute_received {:read, _, _}
+  end
+
   test "only an opt-in bypasses a host matcher for plain local bindings" do
     template =
       Solid.parse!("{% assign label = title %}{% for x in xs %}{{label}}:{{x.name}}{% endfor %}")

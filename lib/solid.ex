@@ -192,6 +192,16 @@ defmodule Solid do
     {:ok, [text], []}
   end
 
+  # A single unfiltered object needs neither a filter table nor a plan.
+  # Argument.render/4 still handles strict variables and custom matchers.
+  def render(%Template{parsed_template: [%Solid.Object{argument: arg, filters: []}]}, data, opts)
+      when not is_struct(data, Context) do
+    matcher = Keyword.get(opts, :matcher_module, Solid.Matcher)
+    context = %Context{counter_vars: data, matcher_module: matcher}
+    {:ok, value, context} = Solid.Argument.render(arg, context, [], opts)
+    process_result([value], context, opts)
+  end
+
   def render(%Template{} = template, data, options) do
     {matcher, options} = render_options(options)
     tags = Map.get(template, :tags) || Solid.Tag.default_tags()

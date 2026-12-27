@@ -33,6 +33,26 @@ defmodule Solid.Parser do
     }
   end
 
+  # Successful simple interpolations can be compiled with just a byte
+  # offset. Compute line and column when an error needs a location or the
+  # remaining source needs the full grammar.
+  @doc false
+  def filter_location({source, offset}) do
+    {_, newlines} = :persistent_term.get({__MODULE__, :patterns})
+    {line, column} = advance_text(1, 1, binary_part(source, 0, offset), offset, newlines)
+    %Loc{line: line, column: column}
+  end
+
+  def filter_location(loc), do: loc
+
+  @doc false
+  def parse_remainder(source, rest) do
+    source
+    |> context([])
+    |> skip(byte_size(source) - byte_size(rest))
+    |> parse([], [])
+  end
+
   defp parse(%ParserContext{rest: "", mode: :normal}, acc, errors) do
     case {acc, errors} do
       {acc, []} -> {:ok, Enum.reverse(acc)}

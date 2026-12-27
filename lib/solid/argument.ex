@@ -293,7 +293,16 @@ defmodule Solid.Argument do
   defp apply_filters(input, [filter | filters], context, opts) do
     {args, context} = filter_args(input, filter, context, opts)
 
-    case StandardFilter.apply(filter.function, args, filter.loc, opts) do
+    result =
+      case context do
+        %{render_options: ^opts, filter_config: config} when not is_nil(config) ->
+          Solid.FilterDispatch.apply_filter(filter.function, args, filter.loc, config)
+
+        _ ->
+          StandardFilter.apply(filter.function, args, filter.loc, opts)
+      end
+
+    case result do
       {:ok, value} ->
         apply_filters(value, filters, context, opts)
 

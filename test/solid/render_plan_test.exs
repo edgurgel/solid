@@ -52,6 +52,17 @@ defmodule Solid.RenderPlanTest do
     end
   end
 
+  test "a loop can advance cycles and counters without losing its binding or outer state" do
+    {:ok, output, []} =
+      compare(
+        "{% for x in items %}{{x}}{% cycle 'a', 'b' %}{% increment n %}{% endfor %}" <>
+          "{% cycle 'a', 'b' %}{{ n }}",
+        %{"items" => [1, 2, 3], "n" => 5}
+      )
+
+    assert IO.iodata_to_binary(output) == "1a52b63a7b8"
+  end
+
   test "case selects unique string keys and still evaluates duplicate and numeric alternatives" do
     for key <- ["a", "b", "c", 1, 1.0, nil] do
       data = %{"key" => key, "other" => "a"}

@@ -8,6 +8,8 @@ defmodule Solid.Context do
             registers: %{},
             lookup: :matcher,
             filter_config: nil,
+            render_options: nil,
+            partials: nil,
             errors: [],
             matcher_module: Solid.Matcher,
             tags: Solid.Tag.default_tags()
@@ -20,6 +22,8 @@ defmodule Solid.Context do
           registers: map,
           lookup: :builtin | :matcher | :fast_scopes,
           filter_config: Solid.FilterDispatch.config() | nil,
+          render_options: keyword() | nil,
+          partials: Solid.Partial.t() | nil,
           errors: Solid.errors(),
           matcher_module: module,
           tags: %{String.t() => module}

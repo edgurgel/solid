@@ -15,6 +15,9 @@ defmodule Solid.Variable do
 
   @literals ~w(empty nil false true blank)
 
+  @doc false
+  def literal?(name), do: name in @literals
+
   @spec parse(Solid.Lexer.tokens()) ::
           {:ok, t | Literal.t(), Solid.Lexer.tokens()} | {:error, binary, Solid.Lexer.loc()}
   def parse(tokens) do

@@ -19,6 +19,7 @@ defmodule Solid.RenderPlan do
     IfchangedTag,
     InlineCommentTag,
     RawTag,
+    RenderTag,
     TablerowTag
   }
 
@@ -36,16 +37,20 @@ defmodule Solid.RenderPlan do
   def compile([%Object{filters: []}]), do: nil
   def compile(entries), do: body(entries)
 
-  def select(template, context, opts) do
-    entries =
-      if opts[:strict_variables] || Keyword.has_key?(opts, :scopes) do
-        template.parsed_template
-      else
-        entries(template)
-      end
+  def planned?(opts), do: !opts[:strict_variables] and not Keyword.has_key?(opts, :scopes)
 
-    {entries,
-     %{context | lookup: lookup_mode(context, opts), filter_config: FilterDispatch.config(opts)}}
+  def select(template, context, opts) do
+    entries = if planned?(opts), do: entries(template), else: template.parsed_template
+
+    context = %{
+      context
+      | lookup: lookup_mode(context, opts),
+        filter_config: FilterDispatch.config(opts),
+        render_options: opts,
+        partials: nil
+    }
+
+    {entries, context}
   end
 
   # A cached template may predate plans or hold instructions from a prior
@@ -75,6 +80,36 @@ defmodule Solid.RenderPlan do
   end
 
   defp lookup_mode(_, _), do: :matcher
+
+  # A partial can omit its tree when the caller uses ordinary variable
+  # semantics. A read-only body also needs no per-row state for render-for.
+  def partial(%{parsed_template: [%Text{text: text}]}), do: text
+  def partial(%{plan: plan, plan_version: @version}) when is_list(plan), do: partial_plan(plan)
+  def partial(%{parsed_template: tree}), do: partial_plan(body(tree))
+
+  def partial_remainder([], [%Text{text: text}]), do: text
+  def partial_remainder(prefix, tree), do: partial_plan(:lists.reverse(prefix, body(tree)))
+
+  def partial_plan(plan) do
+    if read_only?(plan) and simple_loop?(plan), do: {:inline, plan}, else: {:plan, plan}
+  end
+
+  defp read_only?([]), do: true
+  defp read_only?([text | rest]) when is_binary(text), do: read_only?(rest)
+
+  defp read_only?([{op, _} | rest]) when op in [:out, :echo, :emit],
+    do: read_only?(rest)
+
+  defp read_only?([{:branch, _, yes, no} | rest]),
+    do: read_only?(yes) and read_only?(no) and read_only?(rest)
+
+  defp read_only?([{:branch_chain, clauses, else_body} | rest]),
+    do:
+      Enum.all?(clauses, fn {_, b} -> read_only?(b) end) and read_only?(else_body) and
+        read_only?(rest)
+
+  defp read_only?([{:block, body} | rest]), do: read_only?(body) and read_only?(rest)
+  defp read_only?(_), do: false
 
   defp body(entries), do: :lists.map(&entry/1, entries)
   defp entry(%Text{text: text}), do: text
@@ -169,8 +204,32 @@ defmodule Solid.RenderPlan do
     %{tag | enumerable: source, body: loop_body(body(tag.body)), else_body: body(tag.else_body)}
   end
 
+  defp entry(%RenderTag{template: name, arguments: {:for, {source, key}}, loc: loc}),
+    do: {:render, name, {:for, key, argument(source)}, loc}
+
+  defp entry(%RenderTag{template: name, arguments: {:with, {source, key}}, loc: loc}),
+    do: {:render, name, bindings([{key, source}]), loc}
+
+  defp entry(%RenderTag{template: name, arguments: args, loc: loc}),
+    do: {:render, name, bindings(args), loc}
+
   # Custom tags retain their original structs and Renderable implementations.
   defp entry(tag), do: tag
+
+  # Static arguments are immutable. Resolve the others in the original
+  # order, and only after the file system and parser have succeeded.
+  defp bindings(args) do
+    {static, dynamic} =
+      Enum.reduce(args, {%{}, []}, fn
+        {key, %Literal{} = literal}, {static, dynamic} ->
+          {Map.put(static, key, argument(literal)), dynamic}
+
+        {key, value}, {static, dynamic} ->
+          {static, [{key, argument(value)} | dynamic]}
+      end)
+
+    {:args, static, :lists.reverse(dynamic)}
+  end
 
   # A duplicate key must run every matching branch. Numeric alternatives use
   # loose equality. Only unique string literals can be indexed in a map.
@@ -224,6 +283,11 @@ defmodule Solid.RenderPlan do
   defp simple_loop?({:get, [key | _]}), do: key != "forloop"
   defp simple_loop?({:path, _}), do: false
   defp simple_loop?({:guard, _}), do: false
+  defp simple_loop?({:counter, _, _, _}), do: true
+  defp simple_loop?({:cycle, _, _}), do: true
+
+  defp simple_loop?({:render, _, {:for, _, source}, _}), do: simple_loop?(source)
+  defp simple_loop?({:render, _, {:args, _, args}, _}), do: simple_loop?(args)
 
   defp simple_loop?({:case, subject, choices, default}),
     do: simple_loop?(subject) and simple_loop?(Map.values(choices)) and simple_loop?(default)
