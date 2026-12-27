@@ -26,7 +26,7 @@ defmodule Solid do
 
     @type t :: %__MODULE__{
             parsed_template: Parser.parse_tree(),
-            plan: RenderPlan.t() | nil,
+            plan: [term()] | nil,
             plan_version: non_neg_integer() | nil,
             tags: %{String.t() => module}
           }
@@ -104,9 +104,10 @@ defmodule Solid do
   end
 
   @doc """
-  It generates the compiled template
+  Compiles a reusable template from Liquid source.
 
-  This function returns `{:ok, template}` if successfully parses the template, `{:error, template_error}` otherwise
+  Returns `{:ok, template}` or `{:error, template_error}`. Keep the template to
+  render it with different data and options without parsing the source again.
 
   # Options
 
@@ -154,15 +155,24 @@ defmodule Solid do
   end
 
   @doc """
-  It renders the compiled template using a map with initial vars
+  Renders a compiled template using a map of initial variables.
 
   ## Options
 
   - `file_system` - A tuple of the file system module and its options for the `render` tag.
-    The default `Solid.BlankFileSystem` returns an error. Use `Solid.LocalFileSystem` or
-    implement `Solid.FileSystem` to supply partials.
+    The default `Solid.BlankFileSystem` returns an error. Use `Solid.LocalFileSystem`,
+    pass `{Solid.Bundle, bundle}` or implement `Solid.FileSystem` to supply partials.
 
-  - `custom_filters`: a module name where additional filters are defined. The base filters (those from `Solid.StandardFilter`) still can be used, however, custom filters always take precedence. May also be a function that receives the filter name and the arguments and must return `{:ok, term} | :error`.
+  - `cache_module` - An implementation of `Solid.Caching` used for each partial.
+    By default, Solid reuses up to 32 sources per render with the default syntax.
+    Set `Solid.Caching.NoCache` to disable reuse. The file system runs on every request.
+
+  - `filters_in_conditional_tags` - Enable filters in conditional tags when
+    parsing partials. Pass the same option to `parse/2` for the outer template.
+
+  - `custom_filters` - A filter module, a wrapper built with `Solid.CompiledFilters`
+    or a function that receives the filter name and argument list and returns
+    `{:ok, term}` or `:error`. Custom names take precedence over `Solid.StandardFilter`.
 
   - `strict_variables`: if `true`, it collects an error when a variable is referenced in the template, but not given in the map
 

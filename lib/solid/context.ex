@@ -14,6 +14,8 @@ defmodule Solid.Context do
             matcher_module: Solid.Matcher,
             tags: Solid.Tag.default_tags()
 
+  @typep filter_config :: Solid.FilterDispatch.config()
+  @typep partials :: Solid.Partial.t()
   @type t :: %__MODULE__{
           vars: map,
           counter_vars: map,
@@ -21,9 +23,9 @@ defmodule Solid.Context do
           cycle_state: map,
           registers: map,
           lookup: :builtin | :matcher | :fast_scopes,
-          filter_config: Solid.FilterDispatch.config() | nil,
+          filter_config: filter_config() | nil,
           render_options: keyword() | nil,
-          partials: Solid.Partial.t() | nil,
+          partials: partials() | nil,
           errors: Solid.errors(),
           matcher_module: module,
           tags: %{String.t() => module}

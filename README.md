@@ -16,6 +16,14 @@ iex> Solid.render!(template, %{ "user" => %{ "name" => "José" } }) |> to_string
 "My name is José"
 ```
 
+Parse a template once and reuse it across renders. Solid prepares a render plan
+alongside the parsed tree. Each render uses its own data, filters and matcher.
+Strict variable checks and an explicit `:scopes` order use the original tree.
+If you edit the tree programmatically, call `Solid.Template.recompile/1` on
+the updated template before rendering it.
+
+See `bench/README.md` to measure parsing, rendering or both.
+
 ## Installation
 
 The package can be installed with:
@@ -96,6 +104,23 @@ end
 # 42
 ```
 
+For a fixed set of filters, you can build the dispatch table at compile time.
+
+```elixir
+defmodule MyCompiledFilters do
+  use Solid.CompiledFilters, custom: MyCustomFilters
+end
+
+template = Solid.parse!("{{ number | add_one }}")
+Solid.render!(template, %{"number" => 41}, custom_filters: MyCompiledFilters)
+# ["42"]
+```
+
+The input counts as the first argument. Named arguments are passed together as
+a final map. Custom names take precedence over built-ins. The wrapper skips
+zero-argument functions and helpers whose names start and end with `__`.
+Recompile it when the exported functions change.
+
 Alternatively, you can pass a function to the `custom_filters` option. This allows
 your filters to access predefined state. An example use-case could be to allow the
 filters to render strings in the user's default locale (or to override it by
@@ -132,11 +157,47 @@ If there are any missing variables/filters and `strict_variables: true` or `stri
 `Solid.render!/3` raises if `strict_variables: true` is passed and there are missing variables.
 `Solid.render!/3` raises if `strict_filters: true` is passed and there are missing filters.
 
+## Reusing partials
+
+The `render` tag calls `read_template_file/2` on every request, so changes to
+a partial are visible even inside a loop. With the default syntax, Solid can
+reuse up to 32 unchanged sources during one render. Pass
+`cache_module: Solid.Caching.NoCache` to disable this reuse.
+
+For an in-memory collection that changes infrequently, build a `Solid.Bundle`
+once and pass it as the file system.
+
+```elixir
+page = Solid.parse!("{% render 'card' for products as item %}")
+files = %{"card.liquid" => "<p>{{ item.title | escape }}</p>"}
+bundle = Solid.Bundle.build!(files, strict: true)
+data = %{"products" => [%{"title" => "Tea & coffee"}]}
+
+Solid.render!(page, data, file_system: {Solid.Bundle, bundle})
+|> IO.iodata_to_binary()
+# "<p>Tea &amp; coffee</p>"
+```
+
+Exact names take precedence over aliases with or without the `.liquid` extension.
+By default, parse errors surface when a partial is used. Set `strict: true` to
+catch errors while building the bundle. You can also keep an existing file
+system and call `Solid.FileSystem.prepare/2` on its map of sources. Return
+`{:ok, value}` with the prepared value in `read_template_file/2`. Use matching
+tags and conditional filter settings when preparing and rendering partials.
+
+For long-lived, published bundles, `Solid.Bundle.put_persistent/3` and
+`Solid.Bundle.get_persistent/1` provide node-local storage for up to 64 bundles
+by default. Use a versioned key and call `Solid.Bundle.retire_persistent/1`
+when retiring a version. Updating or deleting persistent terms can trigger
+garbage collection across the VM, so keep frequently edited drafts outside
+this store.
+
 ## Caching
 
-In order to cache `render`-ed templates, you can write your own cache adapter. It should implement behaviour `Solid.Caching`. By default it uses `Solid.Caching.NoCache` trivial adapter.
-
-If you want to use for example [Cachex](https://github.com/whitfin/cachex) for that such implemention would look like:
+To share parsed partials across renders through an external cache, implement
+`Solid.Caching`. Solid asks the adapter for each requested source and stores
+the parsed template on a miss. The adapter controls expiration and eviction.
+Here is an example using [Cachex](https://github.com/whitfin/cachex).
 
 ```elixir
 defmodule CachexCache do
@@ -145,15 +206,15 @@ defmodule CachexCache do
   @impl true
   def get(key) do
     case Cachex.get(:your_cache_name, key) do
-      {_, nil} -> {:error, :not_found}
+      {:ok, nil} -> {:error, :not_found}
       {:ok, value} -> {:ok, value}
-      {:error, error_msg} -> {:error, error_msg}
+      {:error, _reason} -> {:error, :not_found}
     end
   end
 
   @impl true
   def put(key, value) do
-    case Cachex.put(:my_cache, key, value) do
+    case Cachex.put(:your_cache_name, key, value) do
       {:ok, true} -> :ok
       {:error, error_msg} -> {:error, error_msg}
     end
@@ -162,7 +223,7 @@ end
 
 ```
 
-And then pass it as an option to render `cache_module: CachexCache`. Now while using `{% render 'etc' %}` this custom cache will be used
+Pass `cache_module: CachexCache` to `Solid.render/3` to use the adapter.
 
 ## Using structs in context
 
@@ -218,6 +279,10 @@ The matcher is called with a scope and the variable's full path, e.g.
 loop variables, then `assign`ed variables, then the render data. The matcher is asked about loop
 and `assign`ed variables only when the scope holds that name, and about every name in the render
 data, so it can resolve them its own way (e.g. atom keys or computed values).
+
+If your custom matcher uses ordinary Liquid lookup rules for assignments and
+loop variables, pass `fast_scopes: true` to read plain local bindings directly.
+The matcher still resolves the input data and values that require custom lookup.
 
 `Solid.Matcher` reads `size` and `first` on a map as its size and first entry. A matcher that
 hands the whole render data to `Solid.Matcher` therefore renders an undefined `{{ size }}` as the

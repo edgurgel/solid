@@ -35,7 +35,7 @@ defmodule Solid.Bundle do
   @type transform_fun :: (name(), Solid.Template.t() -> Solid.Template.t())
 
   @type t :: %__MODULE__{
-          entries: %{name() => Prepared.t()},
+          entries: %{name() => Solid.FileSystem.prepared()},
           by_index: tuple(),
           name_to_index: %{name() => index()},
           grammar: term(),
@@ -70,8 +70,7 @@ defmodule Solid.Bundle do
     * `:digest` - Explicit binary digest for the bundle. When omitted, a
       deterministic SHA-256 hex digest is computed from sorted `{name, source}` pairs.
     * Any remaining options (such as `:tags` and
-      `:filters_in_conditional_tags`) are forwarded to `Solid.parse/2` and
-      `Solid.FileSystem.grammar/1`.
+      `:filters_in_conditional_tags`) are forwarded to `Solid.parse/2`.
   """
   @spec build(%{name() => template_source()} | [{name(), template_source()}], keyword()) ::
           {:ok, t()} | {:error, [{name(), Exception.t()}]}
@@ -178,7 +177,7 @@ defmodule Solid.Bundle do
   @doc """
   Look up a `%Solid.FileSystem.Prepared{}` entry by exact name or normalized alias.
   """
-  @spec fetch(t(), name()) :: {:ok, Prepared.t()} | :error
+  @spec fetch(t(), name()) :: {:ok, Solid.FileSystem.prepared()} | :error
   def fetch(%__MODULE__{name_to_index: name_to_index, by_index: by_index}, name)
       when is_binary(name) do
     case name_to_index do
@@ -207,7 +206,7 @@ defmodule Solid.Bundle do
 
   Returns `nil` when `index` is out of bounds.
   """
-  @spec get_by_index(t(), integer()) :: Prepared.t() | nil
+  @spec get_by_index(t(), integer()) :: Solid.FileSystem.prepared() | nil
   def get_by_index(%__MODULE__{by_index: by_index}, index)
       when is_integer(index) and index >= 0 and index < tuple_size(by_index),
       do: elem(by_index, index)
