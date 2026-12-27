@@ -72,6 +72,23 @@ defmodule Solid.RenderingTest do
     refute_received :profile_name
   end
 
+  test "isolated partial rows call struct matchers in field order" do
+    files = start_supervised!({Agent, fn -> ["{{ u }}:{{ u.name }}"] end})
+    template = Solid.parse!("{% render 'card' for users as u %}")
+    data = %{"users" => [%Profile{name: "Ann"}, %Profile{name: "Sam"}]}
+
+    assert [[["Ann", ":", "Ann"], ["Sam", ":", "Sam"]]] =
+             Solid.render!(template, data, file_system: {PartialFiles, files})
+
+    for expected <- [:whole_profile, :profile_name, :whole_profile, :profile_name] do
+      assert_receive event
+      assert event == expected
+    end
+
+    refute_received :whole_profile
+    refute_received :profile_name
+  end
+
   test "a loop can mix built-in filters and filters supplied at render time" do
     template = ~LIQUID"""
     {%- for n in items -%}

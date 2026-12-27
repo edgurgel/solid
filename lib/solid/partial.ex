@@ -22,11 +22,23 @@ defmodule Solid.Partial do
 
   @type t :: %__MODULE__{}
 
-  defp init({module, instance}, tags, opts, planned?) do
-    options = Keyword.put(opts, :tags, tags)
-    grammar = FileSystem.grammar(options)
-    cache = opts[:cache_module]
+  # With just a file system and the resolved filters, only the tags on
+  # the template can change the grammar. No keyword scans are needed.
+  defp init(tags, [custom_filters: _, file_system: {_, _} = fs] = opts) do
+    new(fs, tags, [{:tags, tags} | opts], true, FileSystem.grammar(tags, false), nil)
+  end
 
+  defp init(tags, opts) do
+    fs = opts[:file_system] || {Solid.BlankFileSystem, nil}
+    init(fs, tags, opts, RenderPlan.planned?(opts))
+  end
+
+  defp init(fs, tags, opts, planned?) do
+    options = Keyword.put(opts, :tags, tags)
+    new(fs, tags, options, planned?, FileSystem.grammar(options), opts[:cache_module])
+  end
+
+  defp new({module, instance}, tags, options, planned?, grammar, cache) do
     %__MODULE__{
       module: module,
       instance: instance,
@@ -46,15 +58,20 @@ defmodule Solid.Partial do
   def load(name, loc, %{render_options: opts, tags: tags} = context, opts) do
     state =
       case context.partials do
-        %__MODULE__{tags: ^tags} = state ->
-          state
-
-        _ ->
-          fs = opts[:file_system] || {Solid.BlankFileSystem, nil}
-          init(fs, tags, opts, RenderPlan.planned?(opts))
+        %__MODULE__{tags: ^tags} = state -> state
+        _ -> init(tags, opts)
       end
 
     case state.module.read_template_file(name, state.instance) do
+      # A lone top-level render cannot reuse its own source. Nested
+      # partials still get the normal shared state and bounded memo.
+      {:ok, source}
+      when context.partials == :single and is_binary(source) and is_map(state.memo) ->
+        case PartialCompiler.compile(source) do
+          {:ok, text} when is_binary(text) -> {:ok, text, context, state.options}
+          result -> loaded(result, %{context | partials: state}, state.options)
+        end
+
       {:ok, file} ->
         {result, state} = fetch(file, state)
         loaded(result, %{context | partials: state}, state.options)
@@ -191,8 +208,11 @@ defmodule Solid.Partial do
 
   # Only an isolated, read-only body with ordinary lookups can use the
   # current item directly. Other bodies receive fresh vars and forloop.
+  def render_for(text, items, _key, context, _opts) when is_binary(text),
+    do: {List.duplicate([text], length(items)), context}
+
   def render_for({:inline, body}, items, key, %{lookup: :builtin} = context, opts) do
-    {rows, inner} = Renderer.render_items(items, key, body, isolated(%{}, context), opts)
+    {rows, inner} = Renderer.render_partial_items(items, key, body, isolated(%{}, context), opts)
     finish(rows, inner, context)
   end
 

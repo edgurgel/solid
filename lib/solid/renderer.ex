@@ -29,6 +29,32 @@ defmodule Solid.Renderer do
   defp put_vars(%{vars: vars} = context, vars), do: context
   defp put_vars(context, vars), do: %{context | vars: vars}
 
+  # In an isolated render-for, a body of text and fields on the item
+  # cannot change state or fall through to an outer scope. Build each
+  # such row in order, without carrying the context through every field.
+  def render_partial_items(items, key, body, context, opts) do
+    if item_fields?(body, key) do
+      {:lists.map(&field_row(body, &1), items), context}
+    else
+      render_items(items, key, body, context, opts)
+    end
+  end
+
+  defp item_fields?([], _), do: true
+  defp item_fields?([text | rest], key) when is_binary(text), do: item_fields?(rest, key)
+  defp item_fields?([{:out, {:get, [key | _]}} | rest], key), do: item_fields?(rest, key)
+  defp item_fields?(_, _), do: false
+
+  defp field_row([], _), do: []
+  defp field_row([text | rest], item) when is_binary(text), do: [text | field_row(rest, item)]
+
+  defp field_row([{:out, {:get, [_, field]}} | rest], item)
+       when not is_struct(item) and is_binary(:erlang.map_get(field, item)),
+       do: [:erlang.map_get(field, item) | field_row(rest, item)]
+
+  defp field_row([{:out, {:get, [_ | path]}} | rest], item),
+    do: [Argument.stringify!(access(item, path)) | field_row(rest, item)]
+
   # Only fully prepared loops without references to forloop use this path.
   # Passing the current binding directly avoids two map updates per item.
   def render_items(values, key, entries, context, opts) do

@@ -39,15 +39,23 @@ defmodule Solid.RenderPlan do
 
   def planned?(opts), do: !opts[:strict_variables] and not Keyword.has_key?(opts, :scopes)
 
+  # Solid resolves the default filters before selecting the plan. The
+  # two common option lists need no more lookups for strictness or scopes.
+  @defaults {true, FilterDispatch.config(custom_filters: Solid.StandardFilter)}
+  defp settings(custom_filters: Solid.StandardFilter), do: @defaults
+  defp settings(custom_filters: Solid.StandardFilter, file_system: _), do: @defaults
+  defp settings(opts), do: {planned?(opts), FilterDispatch.config(opts)}
+
   def select(template, context, opts) do
-    entries = if planned?(opts), do: entries(template), else: template.parsed_template
+    {planned?, filters} = settings(opts)
+    entries = if planned?, do: entries(template), else: template.parsed_template
 
     context = %{
       context
       | lookup: lookup_mode(context, opts),
-        filter_config: FilterDispatch.config(opts),
+        filter_config: filters,
         render_options: opts,
-        partials: nil
+        partials: if(match?([{:render, _, _, _}], entries), do: :single)
     }
 
     {entries, context}

@@ -58,8 +58,11 @@ defmodule Solid.FileSystem do
 
   @doc false
   def grammar(opts) do
-    tags = opts[:tags] || Solid.Tag.default_tags()
-    conditionals = opts[:filters_in_conditional_tags] || false
+    grammar(opts[:tags] || Solid.Tag.default_tags(), opts[:filters_in_conditional_tags] || false)
+  end
+
+  @doc false
+  def grammar(tags, conditionals) do
     if tags != Solid.Tag.default_tags() or conditionals != false, do: {tags, conditionals}
   end
 

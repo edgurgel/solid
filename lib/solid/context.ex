@@ -25,7 +25,7 @@ defmodule Solid.Context do
           lookup: :builtin | :matcher | :fast_scopes,
           filter_config: filter_config() | nil,
           render_options: keyword() | nil,
-          partials: partials() | nil,
+          partials: partials() | :single | nil,
           errors: Solid.errors(),
           matcher_module: module,
           tags: %{String.t() => module}

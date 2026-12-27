@@ -308,4 +308,71 @@ defmodule Solid.PartialTest do
                ~w(before missing another missing another missing another after)
     end
   end
+
+  test "field-only rows preserve nested output and resolve missing fields in isolation" do
+    page = Solid.parse!("{% render 'row' for xs as item %}")
+    files = %{"row" => "[{{item.name}}/{{item.nested.x}}/{{item.size}}]"}
+    xs = [%{"name" => "hi", "nested" => %{"x" => false}}, %{}, nil, ["a", "b"], "text"]
+    data = %{"xs" => xs, "item" => %{"name" => "outer"}}
+
+    expected = [
+      ["[", "hi", "/", "false", "/", "2", "]"],
+      ["[", "", "/", "", "/", "0", "]"],
+      ["[", "", "/", "", "/", "", "]"],
+      ["[", "", "/", "", "/", "2", "]"],
+      ["[", "", "/", "", "/", "4", "]"]
+    ]
+
+    for source <- [files, FileSystem.prepare(files)] do
+      assert {:ok, [^expected], []} = render(page, data, source)
+      assert {:ok, [^expected], []} = render(page, data, source, matcher_module: Matcher)
+      assert {:ok, [^expected], []} = render(page, data, source, scopes: [:vars, :counter_vars])
+    end
+  end
+
+  test "a text-only partial still reads every source and leaves nested renders isolated" do
+    page = Solid.parse!("{% render 'text' %}{% render 'nested' %}{% render 'text' %}")
+    files = %{"text" => "constant", "nested" => "{% render 'text' %}{{ outside }}"}
+
+    for source <- [files, FileSystem.prepare(files)] do
+      assert {:ok, output, []} = render(page, %{"outside" => "parent"}, source)
+      assert IO.iodata_to_binary(output) == "constantconstantconstant"
+      assert_received {:read, "text"}
+      assert_received {:read, "nested"}
+      assert_received {:read, "text"}
+      assert_received {:read, "text"}
+      refute_received {:read, _}
+    end
+  end
+
+  test "render for repeats a static row with the original iolist shape" do
+    page = Solid.parse!("{% render 'text' for xs as item %}")
+    files = %{"text" => "hi"}
+
+    for source <- [files, FileSystem.prepare(files)] do
+      assert {:ok, [[["hi"], ["hi"]]], []} = render(page, %{"xs" => [nil, 2]}, source)
+      assert {:ok, [[]], []} = render(page, %{"xs" => []}, source)
+    end
+  end
+
+  test "a single outer render still shares a bounded source cache across nested calls" do
+    page = Solid.parse!("{% render 'parent' %}")
+    names = Enum.map(1..33, &Integer.to_string/1)
+    parent = Enum.map_join(names, &"{% render '#{&1}' %}")
+    files = Map.put(Map.new(names, &{&1, &1}), "parent", parent)
+
+    for extra <- [[], [cache_module: Solid.Caching.NoCache]] do
+      opts = [custom_filters: Solid.StandardFilter, file_system: {Files, files}] ++ extra
+      {plan, context} = Solid.RenderPlan.select(page, %Context{}, opts)
+      {output, context} = Solid.Renderer.render(plan, context, opts)
+      assert IO.iodata_to_binary(output) == Enum.join(names)
+
+      if extra == [] do
+        assert %{"33" => "33"} = context.partials.memo
+        assert map_size(context.partials.memo) <= 32
+      else
+        assert is_nil(context.partials.memo)
+      end
+    end
+  end
 end
