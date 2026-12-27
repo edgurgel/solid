@@ -4,6 +4,7 @@ defmodule Solid.StandardFilter do
   """
 
   alias Solid.Literal.{Blank, Empty}
+  alias Solid.StringHelper
 
   import Kernel, except: [abs: 1, ceil: 1, round: 1, floor: 1, apply: 2]
 
@@ -92,17 +93,20 @@ defmodule Solid.StandardFilter do
   17.5
   """
   @spec abs(term) :: number
-  def abs(input) do
-    input
-    |> to_decimal()
-    |> Decimal.abs()
-    |> then(fn result ->
-      if original_float?(input) do
-        decimal_to_float(result)
-      else
-        try_decimal_to_integer(result)
-      end
-    end)
+  def abs(input) when is_integer(input) and Kernel.abs(input) < 1_000_000_000_000_000_000 do
+    # Decimal.abs/1 applies the caller's precision and exponent limits.
+    # An 18-digit integer fits the default context without rounding.
+    if Decimal.Context.get() == %Decimal.Context{},
+      do: Kernel.abs(input),
+      else: decimal_abs(input)
+  end
+
+  def abs(input), do: decimal_abs(input)
+
+  defp decimal_abs(input) do
+    {decimal, float?} = parse_decimal(input)
+    result = Decimal.abs(decimal)
+    if float?, do: decimal_to_float(result), else: try_decimal_to_integer(result)
   end
 
   @doc """
@@ -112,7 +116,7 @@ defmodule Solid.StandardFilter do
   "www.example.com/index.html"
   """
   @spec append(any, any) :: String.t()
-  def append(input, string), do: to_str(input) <> to_str(string)
+  def append(input, string), do: StringHelper.concat(to_str(input), to_str(string))
 
   @doc """
   Limits a number to a minimum value.
@@ -123,22 +127,21 @@ defmodule Solid.StandardFilter do
   4
   """
   @spec at_least(term, term) :: number
+  def at_least(input, minimum) when is_integer(input) and is_integer(minimum),
+    do: max(input, minimum)
+
   def at_least(input, minimum) do
-    decimal_input = to_decimal(input)
-    decimal_minimum = to_decimal(minimum)
+    {decimal_input, input_float?} = parse_decimal(input)
+    {decimal_minimum, minimum_float?} = parse_decimal(minimum)
 
     if compare_decimals(decimal_input, decimal_minimum) == :lt do
-      if original_float?(minimum) do
-        decimal_to_float(decimal_minimum)
-      else
-        try_decimal_to_integer(decimal_minimum)
-      end
+      if minimum_float?,
+        do: decimal_to_float(decimal_minimum),
+        else: try_decimal_to_integer(decimal_minimum)
     else
-      if original_float?(input) do
-        decimal_to_float(decimal_input)
-      else
-        try_decimal_to_integer(decimal_input)
-      end
+      if input_float?,
+        do: decimal_to_float(decimal_input),
+        else: try_decimal_to_integer(decimal_input)
     end
   end
 
@@ -153,22 +156,21 @@ defmodule Solid.StandardFilter do
   1.0
   """
   @spec at_most(term, term) :: number
+  def at_most(input, maximum) when is_integer(input) and is_integer(maximum),
+    do: min(input, maximum)
+
   def at_most(input, maximum) do
-    decimal_input = to_decimal(input)
-    decimal_maximum = to_decimal(maximum)
+    {decimal_input, input_float?} = parse_decimal(input)
+    {decimal_maximum, maximum_float?} = parse_decimal(maximum)
 
     if compare_decimals(decimal_input, decimal_maximum) == :gt do
-      if original_float?(maximum) do
-        decimal_to_float(decimal_maximum)
-      else
-        try_decimal_to_integer(decimal_maximum)
-      end
+      if maximum_float?,
+        do: decimal_to_float(decimal_maximum),
+        else: try_decimal_to_integer(decimal_maximum)
     else
-      if original_float?(input) do
-        decimal_to_float(decimal_input)
-      else
-        try_decimal_to_integer(decimal_input)
-      end
+      if input_float?,
+        do: decimal_to_float(decimal_input),
+        else: try_decimal_to_integer(decimal_input)
     end
   end
 
@@ -181,7 +183,7 @@ defmodule Solid.StandardFilter do
   "1"
   """
   @spec capitalize(any) :: String.t()
-  def capitalize(input), do: to_str(input) |> String.capitalize()
+  def capitalize(input), do: StringHelper.capitalize(to_str(input))
 
   @doc """
   Rounds the input up to the nearest whole number. Liquid tries to convert the input to a number before the filter is applied.
@@ -194,12 +196,7 @@ defmodule Solid.StandardFilter do
   21
   """
   @spec ceil(term) :: integer
-  def ceil(input) do
-    input
-    |> to_decimal()
-    |> round_decimal(0, :ceiling)
-    |> Decimal.to_integer()
-  end
+  def ceil(input), do: round_to_integer(input, :ceiling)
 
   @doc """
   Converts a `DateTime`/`NaiveDateTime` struct into another date format.
@@ -227,13 +224,15 @@ defmodule Solid.StandardFilter do
   @spec date(term, term) :: String.t()
   def date(date, format) when format in [nil, ""] or is_struct(format, Empty), do: date
 
-  def date(date, format) when is_map(date) and is_binary(format) do
-    if date_width_too_large?(format), do: raise(%Solid.ArgumentError{message: "internal"})
+  def date(date, format) when (is_map(date) or date in ["now", "today"]) and is_binary(format) do
+    if Solid.DateFormat.calendar_format?(format) do
+      date |> calendar_date() |> strftime(format)
+    else
+      if Solid.DateFormat.width_too_large?(format),
+        do: raise(%Solid.ArgumentError{message: "internal"})
 
-    try do
-      Calendar.strftime(date, expand_directives(format, date))
-    rescue
-      _ -> ""
+      date = if is_map(date), do: date, else: NaiveDateTime.utc_now()
+      strftime_extended(date, format)
     end
   end
 
@@ -269,19 +268,25 @@ defmodule Solid.StandardFilter do
 
   def date(date, _), do: date
 
-  # `Calendar.strftime/2` pads a directive such as `%10d` to whatever width it is given, one
-  # character at a time, so a huge width takes seconds and gigabytes. A width has no leading
-  # zero (`0` is a flag), so more than 4 digits is always too large. `%%` is a literal `%`, so
-  # digits after it are text.
-  @date_max_width 1000
+  # These formats have at most second precision. The UTC date and time
+  # are available directly from the VM without a Unix timestamp conversion.
+  defp calendar_date(date) when is_map(date), do: date
 
-  defp date_width_too_large?(format) do
-    ~r/%%|%[-_0^#]*(\d+)/
-    |> Regex.scan(format, capture: :all_but_first)
-    |> Enum.any?(fn
-      [width] -> byte_size(width) > 4 or String.to_integer(width) > @date_max_width
-      [] -> false
-    end)
+  defp calendar_date(_) do
+    {{y, m, d}, {h, min, s}} = :erlang.universaltime()
+    %NaiveDateTime{year: y, month: m, day: d, hour: h, minute: min, second: s}
+  end
+
+  defp strftime(date, format) do
+    Solid.DateFormat.strftime(date, format)
+  rescue
+    _ -> ""
+  end
+
+  defp strftime_extended(date, format) do
+    Calendar.strftime(date, expand_directives(format, date))
+  rescue
+    _ -> ""
   end
 
   # Replaces the directives that `Calendar.strftime/2` does not have. `%%` is matched so that the
@@ -360,15 +365,19 @@ defmodule Solid.StandardFilter do
 
   @empty_values [nil, false, [], "", %{}, %Empty{}, %Blank{}]
 
-  @spec default(any, any, map) :: any
-  def default(input, value \\ "", opts \\ %{}) do
-    # A positional third argument is not named options and is ignored
-    allow_false = (is_map(opts) and opts["allow_false"]) || false
+  @spec default(any) :: any
+  def default(input), do: default(input, "")
 
-    case {input, value, allow_false} do
-      {false, _, true} -> false
-      {input, _, _} when input in @empty_values -> value
-      _ -> input
+  @spec default(any, any) :: any
+  def default(input, value) when input in @empty_values, do: value
+  def default(input, _value), do: input
+
+  @spec default(any, any, map) :: any
+  def default(input, value, opts) do
+    if is_map(opts) and opts["allow_false"] === true and input === false do
+      false
+    else
+      default(input, value)
     end
   end
 
@@ -409,7 +418,7 @@ defmodule Solid.StandardFilter do
   ""
   """
   @spec upcase(any) :: String.t()
-  def upcase(input), do: input |> to_str() |> String.upcase()
+  def upcase(input), do: StringHelper.upcase(to_str(input))
 
   @doc """
   Makes each character in a string lowercase.
@@ -425,7 +434,7 @@ defmodule Solid.StandardFilter do
   ""
   """
   @spec downcase(any) :: String.t()
-  def downcase(input), do: input |> to_str() |> String.downcase()
+  def downcase(input), do: StringHelper.downcase(to_str(input))
 
   @doc """
   Returns the first item of an array.
@@ -465,11 +474,12 @@ defmodule Solid.StandardFilter do
   3
   """
   @spec floor(term) :: integer
-  def floor(input) do
-    input
-    |> to_decimal
-    |> round_decimal(0, :floor)
-    |> Decimal.to_integer()
+  def floor(input), do: round_to_integer(input, :floor)
+
+  defp round_to_integer(input, _mode) when is_integer(input), do: input
+
+  defp round_to_integer(input, mode) do
+    input |> to_decimal() |> round_decimal(0, mode) |> Decimal.to_integer()
   end
 
   @doc """
@@ -523,7 +533,7 @@ defmodule Solid.StandardFilter do
   """
   @spec concat(list, list) :: list
   def concat(input, list) when is_list(input) and is_list(list) do
-    List.flatten(input) ++ list
+    List.flatten(input, list)
   end
 
   def concat(input, list) when is_struct(input, Range) do
@@ -677,6 +687,10 @@ defmodule Solid.StandardFilter do
   2
   """
   @spec modulo(term, term) :: number
+  def modulo(dividend, divisor)
+      when is_integer(dividend) and is_integer(divisor) and divisor != 0,
+      do: Integer.mod(dividend, divisor)
+
   def modulo(dividend, divisor) do
     if Decimal.equal?(Decimal.new(0), to_decimal(divisor)) do
       raise %Solid.ArgumentError{message: "divided by 0"}
@@ -772,9 +786,9 @@ defmodule Solid.StandardFilter do
           end
 
         # Check if this value is a float
-        is_float = original_float?(actual_value)
+        {decimal, is_float} = parse_decimal(actual_value)
 
-        {Decimal.add(acc, to_decimal(actual_value)), has_float or is_float}
+        {Decimal.add(acc, decimal), has_float or is_float}
       end)
 
     if has_float? do
@@ -784,14 +798,18 @@ defmodule Solid.StandardFilter do
     end
   end
 
-  defp to_enum(input) do
-    cond do
-      is_list(input) -> List.flatten(input)
-      is_struct(input, Range) -> Enum.to_list(input)
-      is_tuple(input) -> Tuple.to_list(input)
-      true -> [input]
-    end
+  defp to_enum(input) when is_list(input) do
+    if flat_list?(input), do: input, else: List.flatten(input)
   end
+
+  defp to_enum(input) when is_struct(input, Range), do: Enum.to_list(input)
+  defp to_enum(input) when is_tuple(input), do: Tuple.to_list(input)
+  defp to_enum(input), do: [input]
+
+  defp flat_list?([]), do: true
+  defp flat_list?([head | _]) when is_list(head), do: false
+  defp flat_list?([_ | tail]), do: flat_list?(tail)
+  defp flat_list?(_), do: false
 
   @doc """
   Adds the specified string to the beginning of another string.
@@ -800,7 +818,7 @@ defmodule Solid.StandardFilter do
   "www.example.com/index.html"
   """
   @spec prepend(any, any) :: String.t()
-  def prepend(input, string), do: to_str(string) <> to_str(input)
+  def prepend(input, string), do: StringHelper.concat(to_str(string), to_str(input))
 
   @doc """
   Removes every occurrence of the specified substring from a string.
@@ -846,6 +864,11 @@ defmodule Solid.StandardFilter do
     String.replace(to_str(input), to_str(string), to_str(replacement))
   end
 
+  defp to_str(input) when is_binary(input), do: input
+  defp to_str(nil), do: ""
+  defp to_str(true), do: "true"
+  defp to_str(false), do: "false"
+  defp to_str(input) when is_integer(input), do: Integer.to_string(input)
   defp to_str(%Empty{}), do: ""
   defp to_str(%Blank{}), do: ""
 
@@ -907,38 +930,45 @@ defmodule Solid.StandardFilter do
 
     case last_index(input, string_arg) do
       nil ->
-        if string_arg == "" do
-          input <> replacement
-        else
-          input
-        end
+        input
 
       index ->
-        prefix = :binary.part(input, 0, index)
-
-        suffix =
-          :binary.part(
-            input,
-            index + byte_size(string_arg),
-            byte_size(input) - (index + byte_size(string_arg))
-          )
-
+        size = byte_size(string_arg)
+        <<prefix::binary-size(^index), _::binary-size(^size), suffix::binary>> = input
         prefix <> replacement <> suffix
     end
   end
 
-  defp last_index(input, string) do
-    input_len = byte_size(input)
-    string_len = byte_size(string)
+  # A non-overlapping split would replace the wrong "aa" in "aaa". Keep
+  # the rightmost match so far, then halve the remaining range of possible
+  # start positions. No list of positions or substrings is allocated.
+  defp last_index(input, ""), do: byte_size(input)
+  defp last_index(input, search) when byte_size(search) > byte_size(input), do: nil
 
-    if string_len == 0 or string_len > input_len do
-      nil
+  defp last_index(input, search) do
+    size = byte_size(search)
+    last = byte_size(input) - size
+
+    if binary_part(input, last, size) == search do
+      last
     else
-      0..(input_len - string_len)
-      |> Enum.reverse()
-      |> Enum.find(fn i ->
-        :binary.part(input, i, string_len) == string
-      end)
+      pattern = :binary.compile_pattern(search)
+
+      case :binary.match(input, pattern) do
+        :nomatch -> nil
+        {first, _} -> last_match(input, pattern, size, first, last - 1)
+      end
+    end
+  end
+
+  defp last_match(_, _, _, low, low), do: low
+
+  defp last_match(input, pattern, size, low, high) do
+    middle = div(low + high + 1, 2)
+
+    case :binary.match(input, pattern, scope: {middle, high - middle + size}) do
+      :nomatch -> last_match(input, pattern, size, low, middle - 1)
+      {found, _} -> last_match(input, pattern, size, found, high)
     end
   end
 
@@ -975,17 +1005,14 @@ defmodule Solid.StandardFilter do
 
   def round(input, precision) when is_binary(input) do
     precision = to_integer(precision)
+    {decimal, float?} = parse_decimal(input)
+    result = round_decimal(decimal, precision)
 
-    input
-    |> to_decimal()
-    |> round_decimal(precision)
-    |> then(fn result ->
-      if original_float?(input) and precision > 0 do
-        decimal_to_float(result)
-      else
-        try_decimal_to_integer(result)
-      end
-    end)
+    if float? and precision > 0 do
+      decimal_to_float(result)
+    else
+      try_decimal_to_integer(result)
+    end
   end
 
   def round(input, precision) when is_integer(input) do
@@ -1043,14 +1070,10 @@ defmodule Solid.StandardFilter do
   5
   """
   @spec size(term) :: non_neg_integer
-  def size(input) when is_binary(input), do: String.length(input)
-
+  def size(input) when is_binary(input), do: StringHelper.grapheme_length(input)
+  def size(input) when is_list(input), do: length(input)
+  def size(input) when is_map(input) and not is_struct(input), do: map_size(input)
   def size(range) when is_struct(range, Range), do: Enum.count(range)
-
-  def size(input) when (not is_struct(input) and is_map(input)) or is_list(input) do
-    Enum.count(input)
-  end
-
   def size(_), do: 0
 
   @doc """
@@ -1099,7 +1122,7 @@ defmodule Solid.StandardFilter do
     if is_list(input) do
       Enum.slice(input, offset, length)
     else
-      String.slice(input, offset, length)
+      StringHelper.slice(input, offset, length)
     end
   end
 
@@ -1208,7 +1231,7 @@ defmodule Solid.StandardFilter do
   defp compare_natural(_, nil), do: :lt
 
   defp compare_natural(a, b) do
-    compare_ordered(String.downcase(to_str(a)), String.downcase(to_str(b)))
+    compare_ordered(StringHelper.downcase(to_str(a)), StringHelper.downcase(to_str(b)))
   end
 
   @doc """
@@ -1270,11 +1293,15 @@ defmodule Solid.StandardFilter do
   end
 
   # Integers are operated on directly so big integers keep their precision
-  defp apply_operation(input, operand, integer_fun, decimal_fun) do
-    input_number = to_decimal(input)
-    operand_number = to_decimal(operand)
+  defp apply_operation(input, operand, integer_fun, _decimal_fun)
+       when is_integer(input) and is_integer(operand),
+       do: integer_fun.(input, operand)
 
-    if original_float?(input) or original_float?(operand) do
+  defp apply_operation(input, operand, integer_fun, decimal_fun) do
+    {input_number, input_float?} = parse_decimal(input)
+    {operand_number, operand_float?} = parse_decimal(operand)
+
+    if input_float? or operand_float? do
       decimal_fun.(input_number, operand_number)
       |> decimal_to_float()
     else
@@ -1319,8 +1346,8 @@ defmodule Solid.StandardFilter do
     input = to_str(input)
     ellipsis = to_str(ellipsis)
 
-    if String.length(input) > length do
-      length = max(0, length - String.length(ellipsis))
+    if StringHelper.grapheme_length(input) > length do
+      length = max(0, length - StringHelper.grapheme_length(ellipsis))
       slice(input, 0, length) <> ellipsis
     else
       input
@@ -1415,9 +1442,7 @@ defmodule Solid.StandardFilter do
   """
   @spec strip_newlines(term) :: String.t()
   def strip_newlines(input) do
-    binary = to_str(input)
-    pattern = :binary.compile_pattern(["\r\n", "\n"])
-    String.replace(binary, pattern, "")
+    replace_newlines(to_str(input), "")
   end
 
   @doc """
@@ -1429,9 +1454,20 @@ defmodule Solid.StandardFilter do
   """
   @spec newline_to_br(term) :: String.t()
   def newline_to_br(input) do
-    binary = to_str(input)
-    pattern = :binary.compile_pattern(["\r\n", "\n"])
-    String.replace(binary, pattern, "<br />\n")
+    replace_newlines(to_str(input), "<br />\n")
+  end
+
+  defp replace_newlines(input, replacement) do
+    cond do
+      :binary.match(input, "\n") == :nomatch ->
+        input
+
+      :binary.match(input, "\r") == :nomatch ->
+        :binary.replace(input, "\n", replacement, [:global])
+
+      true ->
+        :binary.replace(input, ["\r\n", "\n"], replacement, [:global])
+    end
   end
 
   @doc """
@@ -1627,7 +1663,7 @@ defmodule Solid.StandardFilter do
   defp remove_between(text, pairs) do
     case :binary.match(text, Map.keys(pairs)) do
       {start, length} ->
-        <<before::binary-size(start), opening::binary-size(length), rest::binary>> = text
+        <<before::binary-size(^start), opening::binary-size(^length), rest::binary>> = text
 
         case :binary.split(rest, pairs[opening]) do
           [_removed, rest] -> [before | remove_between(rest, pairs)]
@@ -1821,30 +1857,44 @@ defmodule Solid.StandardFilter do
   @min_float_exponent -325
   @max_float_exponent 308
 
-  defp to_decimal(input) when is_binary(input) do
+  defp to_decimal(input), do: elem(parse_decimal(input), 0)
+
+  defp parse_decimal(input) when is_integer(input), do: {Decimal.new(input), false}
+  defp parse_decimal(input) when is_float(input), do: {Decimal.from_float(input), true}
+  defp parse_decimal(%Decimal{} = input), do: {input, true}
+
+  defp parse_decimal(input) when is_binary(input) do
     # It must accept "1ABC" being integer 1
     # It must NOT accept "1.0ABC" being float 1.0
     # Surrounding whitespace is ignored
     # That's just how Liquid ruby does
-    input = String.trim(input)
+    trimmed = String.trim(input)
 
-    if Regex.match?(~r/\A-?\d+\.\d+\z/, input) do
-      case Decimal.parse(input) do
-        {decimal, ""} -> decimal
-        _ -> @zero
+    if decimal_string?(trimmed) do
+      case Decimal.parse(trimmed) do
+        {decimal, ""} -> {decimal, true}
+        _ -> {@zero, true}
       end
     else
-      case Integer.parse(input) do
-        {integer, _} -> Decimal.new(integer)
-        _ -> @zero
+      case Integer.parse(trimmed) do
+        {integer, _} -> {Decimal.new(integer), false}
+        _ -> {@zero, false}
       end
     end
   end
 
-  defp to_decimal(input) when is_integer(input), do: Decimal.new(input)
-  defp to_decimal(input) when is_float(input), do: Decimal.from_float(input)
-  defp to_decimal(%Decimal{} = input), do: input
-  defp to_decimal(_input), do: @zero
+  defp parse_decimal(_input), do: {@zero, false}
+
+  defp decimal_string?(<<"-", rest::binary>>), do: decimal_digits?(rest, false)
+  defp decimal_string?(binary), do: decimal_digits?(binary, false)
+
+  defp decimal_digits?(<<c, rest::binary>>, _) when c in ?0..?9, do: decimal_digits?(rest, true)
+  defp decimal_digits?(<<".", rest::binary>>, true), do: frac_digits?(rest, false)
+  defp decimal_digits?(_, _), do: false
+
+  defp frac_digits?(<<c, rest::binary>>, _) when c in ?0..?9, do: frac_digits?(rest, true)
+  defp frac_digits?(<<>>, true), do: true
+  defp frac_digits?(_, _), do: false
 
   # Decimal.round/3 raises when the result has more digits than the context
   # precision or when places is outside the exponent range. A value with no
@@ -1902,12 +1952,4 @@ defmodule Solid.StandardFilter do
   defp compare_decimals(%Decimal{coef: :NaN}, _decimal), do: :unordered
   defp compare_decimals(_decimal, %Decimal{coef: :NaN}), do: :unordered
   defp compare_decimals(decimal1, decimal2), do: Decimal.compare(decimal1, decimal2)
-
-  defp original_float?(input) when is_float(input), do: true
-  defp original_float?(%Decimal{}), do: true
-
-  defp original_float?(input) when is_binary(input),
-    do: Regex.match?(~r/\A-?\d+\.\d+\z/, String.trim(input))
-
-  defp original_float?(_), do: false
 end

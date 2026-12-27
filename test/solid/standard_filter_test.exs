@@ -5,7 +5,39 @@ defmodule Solid.StandardFilterTest do
 
   @loc %Solid.Parser.Loc{line: 1, column: 1}
 
+  test "case filters preserve punctuation, partial groups of ASCII bytes and Unicode" do
+    ascii = :erlang.list_to_binary(Enum.to_list(0..127))
+
+    for offset <- 0..27, suffix <- ["", "ß-éÅ", "Σ", "👨‍👩‍👧‍👦"] do
+      input = binary_part(ascii, offset, byte_size(ascii) - offset) <> suffix
+      assert StandardFilter.upcase(input) == String.upcase(input)
+      assert StandardFilter.downcase(input) == String.downcase(input)
+    end
+  end
+
+  test "numeric date fields keep calendar padding and fractional seconds" do
+    for date <- [~N[0001-01-02 03:04:05.001002], ~U[2025-12-31 23:59:58.999999Z]],
+        format <- ~w(%Y %m %d %H %M %S %f %Y-%m-%dT%H:%M:%S.%f) do
+      assert StandardFilter.date(date, format) == Calendar.strftime(date, format)
+    end
+
+    for name <- ["now", "today"] do
+      before = Date.utc_today()
+      result = StandardFilter.date(name, "%Y-%m-%d")
+      assert result in [Date.to_iso8601(before), Date.to_iso8601(Date.utc_today())]
+    end
+  end
+
   describe "date format widths" do
+    test "distinguishes plain directives, escaped percent signs and padded extensions" do
+      date = ~N[2024-12-30 09:00:00.005]
+      assert StandardFilter.date(date, "%Y-%m-%d %%1001Y") == "2024-12-30 %1001Y"
+      assert StandardFilter.date(date, "%Y|%%k|%%%L|%G") == "2024|%k|%005|2025"
+
+      assert {:error, %Solid.ArgumentError{message: "internal"}} =
+               StandardFilter.apply("date", [date, "%Y%%%1001Y"], @loc, [])
+    end
+
     test "pads to a width of up to 1000" do
       assert StandardFilter.date(0, "%010d|%_5d|%-10A") == "0000000001|    1|Thursday"
       assert StandardFilter.date(0, "%1000Y") == String.duplicate("0", 996) <> "1970"
@@ -245,6 +277,85 @@ defmodule Solid.StandardFilterTest do
       assert StandardFilter.round(1.2345, " 2.5 ") == 1.23
       assert StandardFilter.round(1.2345, "1 2") == 1.2
       assert StandardFilter.round(1.2345, "- 2") == 1
+    end
+  end
+
+  test "string filters count and slice graphemes at ASCII and Unicode boundaries" do
+    for prefix <- ["", "a", "ABCdef", "1234567", "a longer prefix "],
+        suffix <- ["", "\r\n", "\t\n", "a\u0301", "ß", "ǳΟΔΟΣ", "東京", "👩🏼‍💻", "🇪🇸"] do
+      string = prefix <> suffix <> "XyZ"
+
+      assert StandardFilter.size(string) == String.length(string)
+      assert StandardFilter.capitalize(string) == String.capitalize(string)
+      assert StandardFilter.upcase(string) == String.upcase(string)
+      assert StandardFilter.downcase(string) == String.downcase(string)
+
+      for start <- [-100, -3, -1, 0, 1, byte_size(prefix), 100],
+          count <- [0, 1, 2, 7, 100] do
+        expected =
+          if start < -String.length(string), do: "", else: String.slice(string, start, count)
+
+        assert StandardFilter.slice(string, start, count) == expected
+      end
+    end
+  end
+
+  test "integer arithmetic keeps precision and uses the divisor's sign" do
+    large = Integer.pow(10, 40) + 1
+    assert StandardFilter.plus(large, 2) === large + 2
+    assert StandardFilter.minus(large, 2) === large - 2
+    assert StandardFilter.times(large, 3) === large * 3
+    assert StandardFilter.divided_by(-7, 3) === -3
+    assert StandardFilter.modulo(-7, 3) === 2
+    assert StandardFilter.modulo(7, -3) === -2
+
+    assert {:error, %Solid.ArgumentError{message: "divided by 0", loc: @loc}} =
+             StandardFilter.apply("modulo", [5, 0], @loc, [])
+  end
+
+  test "abs respects decimal precision even for integer inputs" do
+    large = -(Integer.pow(10, 40) + 1)
+    assert StandardFilter.abs(large) == Integer.pow(10, 40)
+
+    Decimal.Context.with(%Decimal.Context{precision: 2}, fn ->
+      assert StandardFilter.abs(-189) == 190
+      assert StandardFilter.abs(1234) == 1200
+    end)
+  end
+
+  test "ceil and floor leave integers exact under a limited decimal precision" do
+    Decimal.Context.with(%Decimal.Context{precision: 2}, fn ->
+      for integer <- [-189, 189, 1234] do
+        assert StandardFilter.ceil(integer) === integer
+        assert StandardFilter.floor(integer) === integer
+      end
+    end)
+  end
+
+  test "replace_last finds overlapping byte sequences and respects empty strings" do
+    assert StandardFilter.replace_last("aaa!", "aa", "X") == "aX!"
+    assert StandardFilter.remove_last("ababa...", "aba") == "ab..."
+    assert StandardFilter.replace_last("é!", "́", "X") == "eX!"
+
+    assert StandardFilter.replace_last(<<255, 0, 255, 0, 1>>, <<255, 0>>, "X") ==
+             <<255, 0, ?X, 1>>
+
+    assert StandardFilter.replace_last("", "", "X") == "X"
+    assert StandardFilter.replace_last("abc", nil, "X") == "abcX"
+
+    long = String.duplicate("ab", 20_000)
+
+    assert StandardFilter.remove_last(long <> "!", String.duplicate("ab", 100)) ==
+             String.duplicate("ab", 19_900) <> "!"
+  end
+
+  test "numeric text shares Liquid's decimal spelling across conversions" do
+    for {input, expected} <- [{"  -1.50 ", -1.5}, {"+2.5", 2}, {"1.5x", 1}, {"-.5", 0}, {"2.", 2}] do
+      assert StandardFilter.plus(input, 0) === expected
+      assert StandardFilter.abs(input) === abs(expected)
+      assert StandardFilter.at_least(input, -10) === expected
+      assert StandardFilter.at_most(input, 10) === expected
+      assert StandardFilter.sum([input]) === expected
     end
   end
 

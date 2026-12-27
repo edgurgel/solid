@@ -14,9 +14,9 @@ end
 defimpl Solid.Matcher, for: List do
   def match(data, []), do: {:ok, data}
 
-  def match(data, ["first" | keys]), do: @protocol.match(Enum.at(data, 0), keys)
-  def match(data, ["last" | keys]), do: @protocol.match(Enum.at(data, -1), keys)
-  def match(data, ["size" | keys]), do: @protocol.match(Enum.count(data), keys)
+  def match(data, ["first" | keys]), do: @protocol.match(List.first(data), keys)
+  def match(data, ["last" | keys]), do: @protocol.match(List.last(data), keys)
+  def match(data, ["size" | keys]), do: @protocol.match(length(data), keys)
 
   def match(data, [key | keys]) when is_integer(key) do
     case Enum.fetch(data, key) do
@@ -39,8 +39,16 @@ defimpl Solid.Matcher, for: Map do
   # as we must return something
 
   def match(data, [key | keys]) do
-    case Map.fetch(data, key) do
-      {:ok, value} ->
+    case data do
+      %{^key => value} when is_map(value) and not is_struct(value) ->
+        match(value, keys)
+
+      %{^key => value}
+      when keys == [] and
+             (is_binary(value) or is_list(value) or is_atom(value) or is_tuple(value)) ->
+        {:ok, value}
+
+      %{^key => value} ->
         @protocol.match(value, keys)
 
       _ ->
@@ -66,7 +74,7 @@ defimpl Solid.Matcher, for: BitString do
   def match(current, []), do: {:ok, current}
 
   def match(data, ["size"]) do
-    {:ok, String.length(data)}
+    {:ok, Solid.StringHelper.grapheme_length(data)}
   end
 
   def match(data, ["first" | keys]), do: @protocol.match(String.first(data) || "", keys)
