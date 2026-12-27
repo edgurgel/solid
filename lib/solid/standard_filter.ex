@@ -13,73 +13,7 @@ defmodule Solid.StandardFilter do
   @spec apply(String.t(), list(), Solid.Parser.Loc.t(), keyword()) ::
           {:ok, any()} | {:error, Exception.t(), any()} | {:error, Exception.t()}
   def apply(filter, args, loc, opts) do
-    custom_module_or_callback =
-      opts[:custom_filters] || Application.get_env(:solid, :custom_filters, __MODULE__)
-
-    strict_filters = Keyword.get(opts, :strict_filters, false)
-
-    with :error <- apply_filter(custom_module_or_callback, filter, args, loc),
-         :error <- apply_filter(__MODULE__, filter, args, loc) do
-      if strict_filters do
-        {:error, %Solid.UndefinedFilterError{loc: loc, filter: filter}, List.first(args)}
-      else
-        {:ok, List.first(args)}
-      end
-    end
-  end
-
-  defp find_correct_function(module, fn_name, arity, loc) when is_atom(module) do
-    module.__info__(:functions)
-    |> Enum.find(&(elem(&1, 0) == fn_name))
-    |> case do
-      {^fn_name, expected_arity} ->
-        {:error,
-         %Solid.WrongFilterArityError{
-           filter: fn_name,
-           expected_arity: expected_arity,
-           arity: arity,
-           loc: loc
-         }}
-
-      _ ->
-        :error
-    end
-  end
-
-  defp find_correct_function(_callback, _fn_name, _arity, _loc), do: :error
-
-  defp apply_filter(mod_or_callback, func, args, loc) do
-    if is_function(mod_or_callback, 2) do
-      mod_or_callback.(func, args)
-    else
-      with {:ok, func} <- existing_function(mod_or_callback, func) do
-        {:ok, Kernel.apply(mod_or_callback, func, args)}
-      end
-    end
-  rescue
-    # Raised by the filter itself.
-    e in ArgumentError ->
-      {:error, %Solid.ArgumentError{message: Exception.message(e), loc: loc}}
-
-    e in Solid.ArgumentError ->
-      # augment error with loc
-      {:error, %{e | loc: loc}}
-
-    UndefinedFunctionError ->
-      find_correct_function(mod_or_callback, String.to_existing_atom(func), Enum.count(args), loc)
-  end
-
-  # Resolve the filter name to its function atom with String.to_existing_atom/1,
-  # but ensure the module is loaded first. Its function-name atoms are only
-  # interned once it is loaded, and lazy code loading meant to_existing_atom/1
-  # could otherwise raise a flaky ArgumentError for a perfectly valid filter.
-  # Loading first keeps this an O(1) atom-table lookup and still never interns
-  # arbitrary atoms from untrusted template input.
-  defp existing_function(module, func) do
-    Code.ensure_loaded(module)
-    {:ok, String.to_existing_atom(func)}
-  rescue
-    ArgumentError -> :error
+    Solid.FilterDispatch.apply_filter(filter, args, loc, Solid.FilterDispatch.config(opts))
   end
 
   @doc """
