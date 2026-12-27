@@ -51,7 +51,8 @@ defmodule Solid.Tags.AssignTag do
     def render(tag, context, options) do
       case Solid.Argument.fetch(tag.object.argument, context, tag.object.filters, options) do
         {:ok, new_value, context} ->
-          context = %{context | vars: Map.put(context.vars, to_string(tag.argument), new_value)}
+          key = Argument.binding_name(tag.argument)
+          context = %{context | vars: Map.put(context.vars, key, new_value)}
           {[], context}
 
         # The error is in the context already. The variable keeps the value it had

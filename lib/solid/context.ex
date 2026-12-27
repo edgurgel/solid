@@ -6,6 +6,8 @@ defmodule Solid.Context do
             iteration_vars: %{},
             cycle_state: %{},
             registers: %{},
+            lookup: :matcher,
+            filter_config: nil,
             errors: [],
             matcher_module: Solid.Matcher,
             tags: Solid.Tag.default_tags()
@@ -16,6 +18,8 @@ defmodule Solid.Context do
           iteration_vars: %{optional(String.t()) => term},
           cycle_state: map,
           registers: map,
+          lookup: :builtin | :matcher | :fast_scopes,
+          filter_config: Solid.FilterDispatch.config() | nil,
           errors: Solid.errors(),
           matcher_module: module,
           tags: %{String.t() => module}
@@ -164,6 +168,26 @@ defmodule Solid.Context do
   defp cycle_to_map([value | rest], index, acc),
     do: cycle_to_map(rest, index + 1, Map.put(acc, index, value))
 
+  # A planned variable already has its full path. The default matcher and
+  # custom matchers must see exactly the same scopes as in get_in/4.
+  @doc false
+  def lookup(context, keys) do
+    case get_from_scopes([:iteration_vars, :vars, :counter_vars], context, keys, :not_found) do
+      {:ok, value, _} -> value
+      {:error, _, _} -> nil
+    end
+  end
+
+  # Only an explicit fast_scopes opt-in allows us to skip a host matcher
+  # for local bindings. The root always belongs to the host.
+  defp get_from_scope(%{lookup: :fast_scopes} = context, scope, [key | path])
+       when scope in [:vars, :iteration_vars] do
+    case Map.fetch!(context, scope) do
+      %{^key => value} -> local_value(value, path, context.matcher_module)
+      _ -> {:error, :not_found}
+    end
+  end
+
   defp get_from_scope(context, scope, variable)
        when scope in [:vars, :counter_vars, :iteration_vars] do
     data = Map.fetch!(context, scope)
@@ -175,6 +199,14 @@ defmodule Solid.Context do
       do: {:error, :not_found},
       else: context.matcher_module.match(data, variable)
   end
+
+  defp local_value(value, [], _matcher) when not is_struct(value), do: {:ok, value}
+
+  defp local_value(data, [key | path], matcher)
+       when not is_struct(data) and is_map_key(data, key),
+       do: local_value(:erlang.map_get(key, data), path, matcher)
+
+  defp local_value(value, path, matcher), do: matcher.match(value, path)
 
   # `iteration_vars` and `vars` are built by Solid, always with string keys.
   # `counter_vars` holds the render data, which a custom matcher may resolve

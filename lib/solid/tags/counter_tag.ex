@@ -50,7 +50,7 @@ defmodule Solid.Tags.CounterTag do
 
   defimpl Solid.Renderable do
     def render(tag, context, _options) do
-      key = to_string(tag.argument)
+      key = Argument.binding_name(tag.argument)
       value = Solid.Context.get_counter(context, [key]) || 0
       Solid.Tags.CounterTag.count(tag.operation, key, value, tag.loc, context)
     end

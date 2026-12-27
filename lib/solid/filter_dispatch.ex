@@ -10,7 +10,7 @@ defmodule Solid.FilterDispatch do
   @exports StandardFilter.__info__(:functions)
   @builtins (for {name, arity} <- @exports, name != :apply, into: %{} do
                {{Atom.to_string(name), arity},
-                {name, Function.capture(StandardFilter, name, arity)}}
+                {Atom.to_string(name), Function.capture(StandardFilter, name, arity)}}
              end)
   @names Enum.reduce(@exports, %{}, fn {name, arity}, acc ->
            Map.put_new(acc, Atom.to_string(name), {name, arity})

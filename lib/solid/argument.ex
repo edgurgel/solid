@@ -15,6 +15,11 @@ defmodule Solid.Argument do
 
   @type t :: Variable.t() | Literal.t() | Solid.Range.t()
 
+  @doc false
+  @spec binding_name(t()) :: binary()
+  def binding_name(%Variable{original_name: name}), do: name
+  def binding_name(argument), do: to_string(argument)
+
   @spec parse(Lexer.tokens()) ::
           {:ok, t, Lexer.tokens()} | {:error, binary, Lexer.loc()}
   def parse([{:open_round, meta} | rest]) do
@@ -269,19 +274,17 @@ defmodule Solid.Argument do
     {:ok, start, context} = get(range.start, context, [], options)
     {:ok, finish, context} = get(range.finish, context, [], options)
 
-    start =
-      case to_integer(start) do
-        {:ok, integer} -> integer
-        _ -> 0
-      end
+    {:ok, range(start, finish), context}
+  end
 
-    finish =
-      case to_integer(finish) do
-        {:ok, integer} -> integer
-        _ -> 0
-      end
+  @doc false
+  def range(start, finish), do: range_bound(start)..range_bound(finish)//1
 
-    {:ok, start..finish//1, context}
+  defp range_bound(value) do
+    case to_integer(value) do
+      {:ok, integer} -> integer
+      _ -> 0
+    end
   end
 
   defp apply_filters(input, nil, context, _opts), do: {:ok, input, context}

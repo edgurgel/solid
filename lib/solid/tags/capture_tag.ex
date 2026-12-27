@@ -40,12 +40,7 @@ defmodule Solid.Tags.CaptureTag do
             {IO.iodata_to_binary(rendered), context}
         end
 
-      key =
-        case tag.argument do
-          %Solid.Variable{original_name: name} -> name
-          other -> to_string(other)
-        end
-
+      key = Argument.binding_name(tag.argument)
       context = %{context | vars: Map.put(context.vars, key, captured)}
 
       {[], context}
