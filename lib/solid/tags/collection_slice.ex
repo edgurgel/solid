@@ -14,6 +14,7 @@ defmodule Solid.Tags.CollectionSlice do
   """
   @spec slice(Enumerable.t() | binary, integer, integer | nil) :: list | Range.t()
   def slice(string, _from, _to) when is_binary(string), do: [string]
+  def slice(list, 0, nil) when is_list(list), do: list
 
   def slice(map, from, to) when is_map(map) and not is_struct(map) do
     map

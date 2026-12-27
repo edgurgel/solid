@@ -18,21 +18,39 @@ defmodule Solid.Parser do
   """
   @spec parse(binary, keyword) :: {:ok, parse_tree} | {:error, errors}
   def parse(text, opts \\ []) do
-    tags = Keyword.get(opts, :tags)
+    parse(context(text, opts), [], [])
+  end
 
-    parse(
-      %ParserContext{
-        rest: text,
-        line: 1,
-        column: 1,
-        mode: :normal,
-        tags: tags,
-        opts: opts,
-        patterns: compile_patterns()
-      },
-      [],
-      []
-    )
+  defp context(text, opts) do
+    %ParserContext{
+      rest: text,
+      line: 1,
+      column: 1,
+      mode: :normal,
+      tags: Keyword.get(opts, :tags),
+      opts: opts,
+      patterns: :persistent_term.get({__MODULE__, :patterns})
+    }
+  end
+
+  # Successful simple interpolations can be compiled with just a byte
+  # offset. Compute line and column when an error needs a location or the
+  # remaining source needs the full grammar.
+  @doc false
+  def filter_location({source, offset}) do
+    {_, newlines} = :persistent_term.get({__MODULE__, :patterns})
+    {line, column} = advance_text(1, 1, binary_part(source, 0, offset), offset, newlines)
+    %Loc{line: line, column: column}
+  end
+
+  def filter_location(loc), do: loc
+
+  @doc false
+  def parse_remainder(source, rest) do
+    source
+    |> context([])
+    |> skip(byte_size(source) - byte_size(rest))
+    |> parse([], [])
   end
 
   defp parse(%ParserContext{rest: "", mode: :normal}, acc, errors) do
@@ -43,7 +61,7 @@ defmodule Solid.Parser do
   end
 
   defp parse(context, acc, errors) do
-    case parse_liquid_entry(context) do
+    case parse_entry(context, true) do
       {:ok, result, context} ->
         acc = result ++ acc
         parse(context, acc, errors)
@@ -126,7 +144,9 @@ defmodule Solid.Parser do
           :ok
           | {:ok, [entry], ParserContext.t()}
           | {:error, binary, Lexer.loc(), ParserContext.t()}
-  def parse_liquid_entry(%ParserContext{mode: :normal} = context) do
+  def parse_liquid_entry(context), do: parse_entry(context, false)
+
+  defp parse_entry(%ParserContext{mode: :normal} = context, top_level) do
     case context.rest do
       "" ->
         :ok
@@ -138,7 +158,7 @@ defmodule Solid.Parser do
         tag(context)
 
       _ ->
-        case text(context) do
+        case text(context, top_level) do
           {:text, "", context} ->
             # discard empty text
             {:ok, [], context}
@@ -155,7 +175,7 @@ defmodule Solid.Parser do
     end
   end
 
-  def parse_liquid_entry(%ParserContext{mode: :liquid_tag, line: line, column: column} = context) do
+  defp parse_entry(%ParserContext{mode: :liquid_tag, line: line, column: column} = context, _) do
     case context.rest do
       "" ->
         {:error, "Liquid tag not terminated", %{line: context.line, column: context.column},
@@ -256,13 +276,19 @@ defmodule Solid.Parser do
   # single `:binary.match/2` and slice the whole run out with `binary_part/3`.
   # Whitespace immediately before a left-trimming delimiter (`{%-`/`{{-`) is
   # stripped; before a plain delimiter or end of input it is kept.
-  defp text(context) do
-    rest = context.rest
+  defp text(context, top_level) do
+    %ParserContext{rest: rest, line: line, column: column} = context
     {delimiter_pattern, newline_pattern} = patterns(context)
 
     case :binary.match(rest, delimiter_pattern) do
+      # Only nested parsing and callers of parse_liquid_entry/1 consume
+      # the location after the last text node.
+      :nomatch when top_level ->
+        {:text, rest, %{context | rest: ""}}
+
       :nomatch ->
-        {:text, rest, advance_text(%{context | rest: ""}, rest, byte_size(rest), newline_pattern)}
+        {line, column} = advance_text(line, column, rest, byte_size(rest), newline_pattern)
+        {:text, rest, %{context | rest: "", line: line, column: column}}
 
       {pos, 2} ->
         chunk = binary_part(rest, 0, pos)
@@ -274,7 +300,8 @@ defmodule Solid.Parser do
             _ -> chunk
           end
 
-        {:text, text, advance_text(%{context | rest: new_rest}, chunk, pos, newline_pattern)}
+        {line, column} = advance_text(line, column, chunk, pos, newline_pattern)
+        {:text, text, %{context | rest: new_rest, line: line, column: column}}
     end
   end
 
@@ -286,33 +313,39 @@ defmodule Solid.Parser do
     {_delimiter_pattern, newline_pattern} = patterns(context)
     chunk = binary_part(rest, 0, size)
     new_rest = binary_part(rest, size, byte_size(rest) - size)
-    advance_text(%{context | rest: new_rest}, chunk, size, newline_pattern)
+    {line, column} = advance_text(context.line, context.column, chunk, size, newline_pattern)
+    %{context | rest: new_rest, line: line, column: column}
   end
 
   # Advance line/column past a fully-consumed `chunk` of `size` bytes. Every byte
   # counts as one column (matching the previous byte-at-a-time behaviour) and a
   # newline resets the column to 1.
-  defp advance_text(context, chunk, size, newline_pattern) do
+  defp advance_text(line, column, chunk, size, newline_pattern) do
     case :binary.matches(chunk, newline_pattern) do
       [] ->
-        %{context | column: context.column + size}
+        {line, column + size}
 
       newlines ->
         {last, 1} = List.last(newlines)
-        %{context | line: context.line + length(newlines), column: size - last}
+        {line + length(newlines), size - last}
     end
   end
 
-  # :binary.match/2 compiles list/binary patterns on every call, which shows up
-  # in parsing profiles; compile them once per parse and carry them in the
-  # ParserContext. Compiled patterns hold runtime references, so they cannot
-  # live in a module attribute.
-  defp compile_patterns do
-    {:binary.compile_pattern(["{{", "{%"]), :binary.compile_pattern("\n")}
+  # These patterns contain runtime references and cannot live in a module
+  # attribute. Compile them once when the module loads, including for partials.
+  @on_load :init_patterns
+  defp init_patterns do
+    key = {__MODULE__, :patterns}
+
+    if :persistent_term.get(key, nil) == nil do
+      patterns = {:binary.compile_pattern(["{{", "{%"]), :binary.compile_pattern("\n")}
+      :persistent_term.put(key, patterns)
+    end
+
+    :ok
   end
 
-  # Fallback for ParserContext structs built outside parse/2
-  defp patterns(%ParserContext{patterns: nil}), do: compile_patterns()
+  defp patterns(%ParserContext{patterns: nil}), do: :persistent_term.get({__MODULE__, :patterns})
   defp patterns(%ParserContext{patterns: patterns}), do: patterns
 
   @text_whitespace ~c" \f\r\t\v\n"

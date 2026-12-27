@@ -4,7 +4,7 @@ defmodule Solid do
   strict parsing.
   """
 
-  alias Solid.{Context, Object, Parser, Text}
+  alias Solid.{Context, Parser, Renderer, RenderPlan}
 
   @type errors :: [error]
   @type error ::
@@ -17,10 +17,34 @@ defmodule Solid do
           | Solid.TemplateError.t()
 
   defmodule Template do
-    @type t :: %__MODULE__{parsed_template: Parser.parse_tree(), tags: %{String.t() => module}}
+    @moduledoc """
+    A compiled template returned by `Solid.parse/2` or `Solid.parse!/2`.
+
+    Reuse the template with different data and options in `Solid.render/3`.
+    Treat its fields as internal and parse the source again if it changes.
+    """
+
+    @type t :: %__MODULE__{
+            parsed_template: Parser.parse_tree(),
+            plan: [term()] | nil,
+            plan_version: non_neg_integer() | nil,
+            tags: %{String.t() => module}
+          }
 
     @enforce_keys [:parsed_template]
-    defstruct [:parsed_template, tags: Solid.Tag.default_tags()]
+    defstruct [:parsed_template, :plan, :plan_version, tags: Solid.Tag.default_tags()]
+
+    @doc """
+    Rebuild the render plan after changing the template's parsed tree.
+
+    Ordinary callers can reuse the result of `Solid.parse/2` directly.
+    """
+    @spec recompile(t()) :: t()
+    def recompile(%__MODULE__{parsed_template: tree} = template) do
+      plan = RenderPlan.compile(tree)
+      version = if plan, do: RenderPlan.version()
+      Map.merge(template, %{plan: plan, plan_version: version})
+    end
   end
 
   defmodule RenderError do
@@ -80,9 +104,10 @@ defmodule Solid do
   end
 
   @doc """
-  It generates the compiled template
+  Compiles a reusable template from Liquid source.
 
-  This function returns `{:ok, template}` if successfully parses the template, `{:error, template_error}` otherwise
+  Returns `{:ok, template}` or `{:error, template_error}`. Keep the template to
+  render it with different data and options without parsing the source again.
 
   # Options
 
@@ -93,22 +118,23 @@ defmodule Solid do
   @spec parse(binary, keyword) :: {:ok, Template.t()} | {:error, TemplateError.t()}
   def parse(text, opts \\ []) do
     with {:ok, parse_tree} <- Parser.parse(text, opts) do
-      {:ok,
-       %Template{
-         parsed_template: parse_tree,
-         tags: Keyword.get(opts, :tags, Solid.Tag.default_tags())
-       }}
+      tags = Keyword.get(opts, :tags, Solid.Tag.default_tags())
+      {:ok, Template.recompile(%Template{parsed_template: parse_tree, tags: tags})}
     else
-      {:error, errors} ->
-        lines = String.splitter(text, "\n")
-
-        errors =
-          Enum.map(errors, fn {reason, meta} ->
-            %ParserError{text: Enum.at(lines, meta[:line] - 1), reason: reason, meta: meta}
-          end)
-
-        {:error, %TemplateError{errors: errors}}
+      {:error, errors} -> {:error, template_error(text, errors)}
     end
+  end
+
+  @doc false
+  def template_error(text, errors) do
+    lines = String.splitter(text, "\n")
+
+    errors =
+      Enum.map(errors, fn {reason, meta} ->
+        %ParserError{text: Enum.at(lines, meta[:line] - 1), reason: reason, meta: meta}
+      end)
+
+    %TemplateError{errors: errors}
   end
 
   @doc """
@@ -129,13 +155,24 @@ defmodule Solid do
   end
 
   @doc """
-  It renders the compiled template using a map with initial vars
+  Renders a compiled template using a map of initial variables.
 
   ## Options
 
-  - `file_system`: a tuple of {FileSystemModule, options}. If this option is not specified, `Solid` uses `Solid.BlankFileSystem` which returns an error when the `render` tag is used. `Solid.LocalFileSystem` can be used or a custom module may be implemented. See `Solid.FileSystem` for more details.
+  - `file_system` - A tuple of the file system module and its options for the `render` tag.
+    The default `Solid.BlankFileSystem` returns an error. Use `Solid.LocalFileSystem`,
+    pass `{Solid.Bundle, bundle}` or implement `Solid.FileSystem` to supply partials.
 
-  - `custom_filters`: a module name where additional filters are defined. The base filters (those from `Solid.StandardFilter`) still can be used, however, custom filters always take precedence. May also be a function that receives the filter name and the arguments and must return `{:ok, term} | :error`.
+  - `cache_module` - An implementation of `Solid.Caching` used for each partial.
+    By default, Solid reuses up to 32 sources per render with the default syntax.
+    Set `Solid.Caching.NoCache` to disable reuse. The file system runs on every request.
+
+  - `filters_in_conditional_tags` - Enable filters in conditional tags when
+    parsing partials. Pass the same option to `parse/2` for the outer template.
+
+  - `custom_filters` - A filter module, a wrapper built with `Solid.CompiledFilters`
+    or a function that receives the filter name and argument list and returns
+    `{:ok, term}` or `:error`. Custom names take precedence over `Solid.StandardFilter`.
 
   - `strict_variables`: if `true`, it collects an error when a variable is referenced in the template, but not given in the map
 
@@ -145,6 +182,10 @@ defmodule Solid do
   with the scope a variable is looked up in and the variable's full path. It is asked about a loop
   or `assign`ed variable only when that scope holds the name, and about every name in the render
   data. See the README for an example.
+
+  - `fast_scopes` - If your custom matcher uses ordinary Liquid lookup rules for
+    local variables, set this to `true` to read plain assignments and loop bindings
+    directly. The matcher still resolves the input data and non-plain values.
 
   ## Example
 
@@ -156,17 +197,33 @@ defmodule Solid do
   @spec render(Parser.parse_tree(), Context.t(), keyword) :: {iolist, Context.t()}
   def render(template_or_text, values, options \\ [])
 
-  def render(%Template{parsed_template: parse_tree, tags: tags}, context = %Context{}, options) do
-    matcher_module = Keyword.get(options, :matcher_module, Solid.Matcher)
-    context = %{context | matcher_module: matcher_module, tags: tags}
+  def render(%Template{parsed_template: [%Solid.Text{text: text}]}, values, _options)
+      when not is_struct(values, Context) or values.errors == [] do
+    {:ok, [text], []}
+  end
 
-    # Resolve the custom filters once per render instead of once per filter call
-    options =
-      Keyword.put_new_lazy(options, :custom_filters, fn ->
-        Application.get_env(:solid, :custom_filters, Solid.StandardFilter)
-      end)
+  # A single unfiltered object needs neither a filter table nor a plan.
+  # Argument.render/4 still handles strict variables and custom matchers.
+  def render(%Template{parsed_template: [%Solid.Object{argument: arg, filters: []}]}, data, opts)
+      when not is_struct(data, Context) do
+    matcher = Keyword.get(opts, :matcher_module, Solid.Matcher)
+    context = %Context{counter_vars: data, matcher_module: matcher}
+    {:ok, value, context} = Solid.Argument.render(arg, context, [], opts)
+    process_result([value], context, opts)
+  end
 
-    {result, context} = render(parse_tree, context, options)
+  def render(%Template{} = template, data, options) do
+    {matcher, options} = render_options(options)
+    tags = Map.get(template, :tags) || Solid.Tag.default_tags()
+
+    context =
+      case data do
+        %Context{} -> %{data | matcher_module: matcher, tags: tags}
+        _ -> %Context{counter_vars: data, matcher_module: matcher, tags: tags}
+      end
+
+    {entries, context} = RenderPlan.select(template, context, options)
+    {result, context} = Renderer.render(entries, context, options)
 
     process_result(result, context, options)
   catch
@@ -174,46 +231,24 @@ defmodule Solid do
       process_result(result, context, options)
   end
 
-  def render(%Template{} = template, hash, options) do
-    matcher_module = Keyword.get(options, :matcher_module, Solid.Matcher)
-    context = %Context{counter_vars: hash, matcher_module: matcher_module}
-
-    render(template, context, options)
-  end
-
   def render(text, context = %Context{}, options) do
-    {result, context} =
-      Enum.reduce(List.wrap(text), {[], context}, fn entry, {acc, context} ->
-        try do
-          {result, context} = do_render(entry, context, options)
-          {[result | acc], context}
-        catch
-          {:break_exp, result, context} ->
-            throw({:break_exp, Enum.reverse([result | acc]), context})
-
-          {:continue_exp, result, context} ->
-            throw({:continue_exp, Enum.reverse([result | acc]), context})
-        end
-      end)
-
-    {Enum.reverse(result), context}
+    Renderer.render(List.wrap(text), context, options)
   end
 
-  # Optimisation for object and text to avoid extra render calls
-  defp do_render(renderable, context, options)
-       when is_struct(renderable, Text) or is_struct(renderable, Object) do
-    Solid.Renderable.render(renderable, context, options)
+  # Resolve the caller's options once, including for any nested partials.
+  defp render_options([]), do: {Solid.Matcher, default_filters([])}
+  defp render_options([{:file_system, _}] = opts), do: {Solid.Matcher, default_filters(opts)}
+
+  defp render_options(opts) do
+    matcher = Keyword.get(opts, :matcher_module, Solid.Matcher)
+    {matcher, if(Keyword.has_key?(opts, :custom_filters), do: opts, else: default_filters(opts))}
   end
 
-  defp do_render(tag, context, options) when is_struct(tag) do
-    {result, context} = Solid.Renderable.render(tag, context, options)
-
-    render(result, context, options)
+  defp default_filters(opts) do
+    [{:custom_filters, Application.get_env(:solid, :custom_filters, Solid.StandardFilter)} | opts]
   end
 
-  defp do_render(iolist, context, _options) do
-    {iolist, context}
-  end
+  defp process_result(result, %{errors: []}, _options), do: {:ok, result, []}
 
   defp process_result(result, context, options) do
     if strict_errors?(context.errors, options) do

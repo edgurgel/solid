@@ -110,37 +110,42 @@ defmodule Solid.Tags.CaseTag do
   defimpl Solid.Renderable do
     def render(tag, context, options) do
       {:ok, value, context} = Solid.Argument.get(tag.argument, context, [], options)
+      eval_cases(tag.cases, value, true, [], context, options)
+    end
 
-      {_, acc, context} =
-        tag.cases
-        |> Enum.reduce({{:else_block, true}, [], context}, fn
-          {:else, result}, {{:else_block, true}, acc, context} ->
-            {{:else_block, true}, [result | acc], context}
+    defp eval_cases([], _value, _render_else?, acc, context, _options) do
+      {:lists.reverse(acc), context}
+    end
 
-          {:else, _result}, {{:else_block, false}, acc, context} ->
-            {{:else_block, false}, acc, context}
+    defp eval_cases([{:else, body} | rest], value, true, acc, context, options) do
+      eval_cases(rest, value, true, :lists.reverse(body, acc), context, options)
+    end
 
-          {arguments, result}, {{:else_block, else_block}, acc, context} ->
-            {{:else_block, else_block}, inner_acc, context} =
-              Enum.reduce(arguments, {{:else_block, else_block}, [], context}, fn argument,
-                                                                                  {{:else_block,
-                                                                                    else_block},
-                                                                                   inner_acc,
-                                                                                   context} ->
-                {:ok, evaluated_argument, context} =
-                  Solid.Argument.get_operand(argument, context, [], options)
+    defp eval_cases([{:else, _body} | rest], value, false, acc, context, options) do
+      eval_cases(rest, value, false, acc, context, options)
+    end
 
-                if when_matches?(value, evaluated_argument) do
-                  {{:else_block, false}, [result | inner_acc], context}
-                else
-                  {{:else_block, else_block}, inner_acc, context}
-                end
-              end)
+    defp eval_cases([{arguments, body} | rest], value, render_else?, acc, context, options) do
+      {render_else?, acc, context} =
+        eval_when_args(arguments, body, value, render_else?, acc, context, options)
 
-            {{:else_block, else_block}, [inner_acc | acc], context}
-        end)
+      eval_cases(rest, value, render_else?, acc, context, options)
+    end
 
-      {List.flatten(Enum.reverse(acc)), context}
+    # Several when alternatives can match. Evaluate each one, in order, even
+    # after finding a match, so repeated bodies and lookup errors are retained.
+    defp eval_when_args([], _body, _value, render_else?, acc, context, _options) do
+      {render_else?, acc, context}
+    end
+
+    defp eval_when_args([arg | rest], body, value, render_else?, acc, context, options) do
+      {:ok, evaluated, context} = Solid.Argument.get_operand(arg, context, [], options)
+
+      if when_matches?(value, evaluated) do
+        eval_when_args(rest, body, value, false, :lists.reverse(body, acc), context, options)
+      else
+        eval_when_args(rest, body, value, render_else?, acc, context, options)
+      end
     end
 
     # `when blank` and `when empty` check the case value like `value == blank`

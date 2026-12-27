@@ -156,6 +156,14 @@ defmodule Solid.VariableTest do
              }
     end
 
+    test "a range delimiter preserves a literal while a field access makes it a variable" do
+      for name <- ~w(nil true false empty blank) do
+        assert {:ok, literal, _} = parse(name)
+        assert {:ok, ^literal, [{:dot, _}, {:dot, _} | _]} = parse(name <> "..2")
+        assert {:ok, %Variable{identifier: ^name}, _} = parse(name <> ".field")
+      end
+    end
+
     test "nil" do
       assert parse("nil") == {
                :ok,
