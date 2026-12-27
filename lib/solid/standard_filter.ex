@@ -1689,12 +1689,24 @@ defmodule Solid.StandardFilter do
   iex> Solid.StandardFilter.escape("Have you read 'James & the Giant Peach'?")
   "Have you read &#39;James &amp; the Giant Peach&#39;?"
   """
-  @spec escape(term) :: String.t()
+  @spec escape(term) :: String.t() | nil
+  def escape(nil), do: nil
+
   def escape(input) do
     input
     |> to_str()
     |> Solid.HTML.html_escape()
   end
+
+  @doc """
+  HTML encodes the string. The same as `escape/1`.
+
+  Output
+  iex> Solid.StandardFilter.h("Have you read 'James & the Giant Peach'?")
+  "Have you read &#39;James &amp; the Giant Peach&#39;?"
+  """
+  @spec h(term) :: String.t() | nil
+  def h(input), do: escape(input)
 
   @doc """
   HTML encodes the string without encoding already encoded characters again.
