@@ -1,3 +1,14 @@
+# Unreleased
+
+## Enhancements
+
+* Add the `h` filter, the same as `escape`
+
+## Bug fixes
+
+* `escape` keeps `nil` as `nil`, as in Liquid. `{% assign x = nil | escape %}{% if x %}` used
+  to be true, because `escape` returned an empty string
+
 # 1.5.4 (2026-12-25)
 
 ## Enhancements

@@ -830,6 +830,18 @@ escape_once
 {{ post | escape_once }}
 {% assign nil_result = nil | escape_once %}{% if nil_result %}truthy{% else %}falsy{% endif %}
 
+h
+
+{{ "Have you read 'James & the Giant Peach'?" | h }}
+{{ "<p>1 &lt; 2</p>" | h }}
+{{ 5 | h }}
+{{ nil | h }}
+{{ nosuchthing | h }}
+{{ html_list | h }}
+{{ post | h }}
+{% assign nil_result = nil | h %}{% if nil_result %}truthy{% else %}falsy{% endif %}
+{% assign nil_result = nil | escape %}{% if nil_result %}truthy{% else %}falsy{% endif %}
+
 newline_to_br
 
 {{ 5 | newline_to_br }}
