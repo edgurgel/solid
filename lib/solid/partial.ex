@@ -91,8 +91,7 @@ defmodule Solid.Partial do
   # The adapter sees every request, even with a prepared file. Cache full
   # templates so a later strict render can still use the original tree.
   defp fetch(file, %{cache: cache} = state) when cache not in [nil, NoCache] do
-    source = if is_struct(file, Prepared), do: file.source, else: file
-    {key, state} = cache_key(source, state)
+    {key, state} = cache_key(file, state)
 
     result =
       case cache.get(key) do
@@ -154,6 +153,11 @@ defmodule Solid.Partial do
 
   # Preserve the existing key for ordinary templates. Different parsing
   # policies must never be able to reuse each other's cache entries.
+  defp cache_key(%Prepared{grammar: grammar, cache_key: key}, %{grammar: grammar} = state)
+       when is_binary(key),
+       do: {key, state}
+
+  defp cache_key(%Prepared{source: source}, state), do: cache_key(source, state)
   defp cache_key(source, %{last_key: {source, key}} = state), do: {key, state}
 
   defp cache_key(source, state) do

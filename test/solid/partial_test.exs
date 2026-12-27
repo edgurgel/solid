@@ -250,6 +250,31 @@ defmodule Solid.PartialTest do
     assert_received {:get, ^key}
   end
 
+  test "cached bundle entries with the same source keep their own transformations" do
+    files = %{"a" => "original", "b" => "original"}
+    page = Solid.parse!("{% render 'a' %}{% render 'b' %}")
+
+    for version <- ["1", "2"] do
+      bundle =
+        Solid.Bundle.build!(files,
+          transform: fn name, template ->
+            [text] = template.parsed_template
+            %{template | parsed_template: [%{text | text: name <> version}]}
+          end
+        )
+
+      opts = [file_system: {Solid.Bundle, bundle}, cache_module: Cache]
+
+      for strict <- [false, true] do
+        assert {:ok, result, []} = Solid.render(page, %{}, [strict_variables: strict] ++ opts)
+        assert IO.iodata_to_binary(result) == "a#{version}b#{version}"
+      end
+    end
+
+    assert {:ok, result, []} = render(page, %{}, files, cache_module: Cache)
+    assert IO.iodata_to_binary(result) == "originaloriginal"
+  end
+
   test "render with and for isolate variables, counters, exits and nested partials" do
     page =
       Solid.parse!(

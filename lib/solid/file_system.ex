@@ -13,7 +13,7 @@ defmodule Solid.FileSystem do
   defmodule Prepared do
     @moduledoc false
     @enforce_keys [:source, :parsed, :result]
-    defstruct [:source, :parsed, :result, :grammar, :version]
+    defstruct [:source, :parsed, :result, :grammar, :version, :cache_key]
     @type t :: %__MODULE__{}
   end
 
@@ -51,6 +51,10 @@ defmodule Solid.FileSystem do
       version: Solid.RenderPlan.version()
     }
   end
+
+  @doc false
+  @spec parsed(prepared()) :: {:ok, Solid.Template.t()} | {:error, Solid.TemplateError.t()}
+  def parsed(%Prepared{parsed: parsed}), do: parsed
 
   @doc false
   def grammar(opts) do
