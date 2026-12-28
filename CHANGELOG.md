@@ -25,6 +25,9 @@
 * `if` and `unless` report the right error when the end tag is missing. An extra `else` no
   longer gives "Expected 'endif'. Got: Expected endif", and an unclosed `if` inside an `unless`
   is no longer reported as a missing `endunless`
+* `date` reads a string of digits as a Unix timestamp whatever its length, as in Liquid. Shorter
+  strings used to be read as a spreadsheet date (`"45000"`) or a date without separators
+  (`"20201231"`), or were returned as they are (`"946684800"`)
 
 # 1.5.4 (2026-12-25)
 

@@ -255,16 +255,7 @@ defmodule Solid.StandardFilter do
   end
 
   def date(date, format) when is_binary(date) do
-    # Try out best to parse whatever comes
-    parsers = [
-      # Use our own epoch date parser so that negative unix is not allowed
-      # Because that's how the ruby gem works
-      Solid.EpochDateTimeParser,
-      DateTimeParser.Parser.Serial,
-      DateTimeParser.Parser.Tokenizer
-    ]
-
-    case DateTimeParser.parse_datetime(date, assume_time: true, parsers: parsers) do
+    case parse_date(date) do
       {:ok, datetime} ->
         date(datetime, format)
 
@@ -274,6 +265,24 @@ defmodule Solid.StandardFilter do
   end
 
   def date(date, _), do: date
+
+  defp parse_date(date) do
+    if date =~ ~r/\A\d{1,12}\z/ do
+      # The ruby gem reads a string of digits as a Unix timestamp. The last one that `DateTime`
+      # supports has 12 digits
+      date |> String.to_integer() |> DateTime.from_unix()
+    else
+      # Try our best to parse whatever comes
+      parsers = [
+        # Use our own epoch date parser so that negative unix is not allowed
+        # Because that's how the ruby gem works
+        Solid.EpochDateTimeParser,
+        DateTimeParser.Parser.Tokenizer
+      ]
+
+      DateTimeParser.parse_datetime(date, assume_time: true, parsers: parsers)
+    end
+  end
 
   # `Calendar.strftime/2` pads a directive such as `%10d` to whatever width it is given, one
   # character at a time, so a huge width takes seconds and gigabytes. A width has no leading

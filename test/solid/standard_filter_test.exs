@@ -25,6 +25,21 @@ defmodule Solid.StandardFilterTest do
     end
   end
 
+  describe "date with a string of digits" do
+    test "is a Unix timestamp whatever its length" do
+      for timestamp <- [0, 12, 45_000, 20_201_231, 946_684_800, 1_700_000_000, 100_000_000_000] do
+        assert StandardFilter.date(to_string(timestamp), "%Y-%m-%d %H:%M:%S") ==
+                 StandardFilter.date(timestamp, "%Y-%m-%d %H:%M:%S")
+      end
+    end
+
+    test "is kept when it is not a valid timestamp" do
+      for input <- ["99999999999999", "-5", "3.7"] do
+        assert StandardFilter.date(input, "%Y") == input
+      end
+    end
+  end
+
   describe "date with %k and %l" do
     test "pads the hour with a space" do
       assert StandardFilter.date(~N[2024-01-01 09:00:00], "%k|%l") == " 9| 9"
