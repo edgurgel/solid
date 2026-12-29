@@ -14,6 +14,9 @@
     of the template still renders. The error is a `Solid.StackLevelError` in the list of errors
     `Solid.render/3` returns
 * `Solid.Context` has two new fields used for this: `partial_depth` and `scope_depth`
+* Rendering with a `custom_filters` module is faster. A standard filter that the module doesn't
+  define no longer raises and rescues an `UndefinedFunctionError` on every call. On the benchmark
+  fixtures that set one, renders are 1.3× to 1.6× faster
 
 ## Bug fixes
 

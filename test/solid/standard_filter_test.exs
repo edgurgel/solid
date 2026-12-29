@@ -327,6 +327,49 @@ defmodule Solid.StandardFilterTest do
              )
   end
 
+  describe "a custom filter module" do
+    @opts [custom_filters: Solid.CustomFilters]
+
+    test "applies its own filter" do
+      assert StandardFilter.apply("date_year", ["2026-12-29"], @loc, @opts) == {:ok, 2026}
+    end
+
+    test "applies a filter with default arguments at each arity" do
+      assert StandardFilter.apply("substitute", ["hi"], @loc, @opts) == {:ok, "hi"}
+
+      assert StandardFilter.apply("substitute", ["hi %{name}", %{"name" => "Ana"}], @loc, @opts) ==
+               {:ok, "hi Ana"}
+    end
+
+    test "falls back to the standard filter it doesn't define" do
+      assert StandardFilter.apply("upcase", ["a"], @loc, @opts) == {:ok, "A"}
+    end
+
+    test "is a wrong arity error for its own filter with the wrong number of arguments" do
+      assert StandardFilter.apply("date_year", ["2026-12-29", 1, 2], @loc, @opts) == {
+               :error,
+               %Solid.WrongFilterArityError{
+                 filter: :date_year,
+                 expected_arity: 1,
+                 arity: 3,
+                 loc: @loc
+               }
+             }
+    end
+
+    test "is a wrong arity error for a standard filter with the wrong number of arguments" do
+      assert StandardFilter.apply("upcase", ["ac", "extra"], @loc, @opts) == {
+               :error,
+               %Solid.WrongFilterArityError{
+                 filter: :upcase,
+                 expected_arity: 1,
+                 arity: 2,
+                 loc: @loc
+               }
+             }
+    end
+  end
+
   describe "a filter that raises ArgumentError" do
     defmodule RaisingFilters do
       def my_escape(input), do: IO.iodata_to_binary(input)
