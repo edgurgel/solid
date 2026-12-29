@@ -1,0 +1,37 @@
+{% assign r = (1..3) %}
+## integers
+{% for v in (-1..5) %}{% if r contains v %}y{% else %}n{% endif %}{% endfor %}
+
+## literal range
+{% if (1..3) contains 2 %}y{% else %}n{% endif %}{% if (first..last) contains 3 %}y{% else %}n{% endif %}
+
+## variables
+{% if r contains x %}y{% else %}n{% endif %}{% if r contains f %}y{% else %}n{% endif %}{% if r contains big %}y{% else %}n{% endif %}{% if r contains neg %}y{% else %}n{% endif %}
+
+## floats
+{% if r contains 2.5 %}y{% else %}n{% endif %}{% if r contains 3.0 %}y{% else %}n{% endif %}{% if r contains 3.5 %}y{% else %}n{% endif %}{% if r contains 0.5 %}y{% else %}n{% endif %}
+
+## decimals
+{% assign d = "2.5" | to_decimal %}{% if r contains d %}y{% else %}n{% endif %}
+{% assign d = "3.5" | to_decimal %}{% if r contains d %}y{% else %}n{% endif %}
+
+## not numbers
+{% if r contains s %}y{% else %}n{% endif %}{% if r contains "2" %}y{% else %}n{% endif %}{% if r contains true %}y{% else %}n{% endif %}{% if r contains nil %}y{% else %}n{% endif %}{% if r contains empty %}y{% else %}n{% endif %}{% if r contains blank %}y{% else %}n{% endif %}{% if r contains r %}y{% else %}n{% endif %}
+
+## empty and single ranges
+{% if (3..1) contains 2 %}y{% else %}n{% endif %}{% if (2..2) contains 2 %}y{% else %}n{% endif %}{% if (3..1) contains 2.0 %}y{% else %}n{% endif %}
+
+## huge range
+{% if (1..1000000000000) contains 999999999999 %}y{% else %}n{% endif %}
+
+## unless and and/or
+{% unless r contains 5 %}u{% endunless %}{% if r contains 1 and r contains 4 %}y{% else %}n{% endif %}{% if r contains 9 or r contains 3 %}y{% else %}n{% endif %}
+
+## negative bounds
+{% if (-3..-1) contains -2 %}y{% else %}n{% endif %}{% if (-3..-1) contains 0 %}y{% else %}n{% endif %}{% if (-3..-1) contains -1.5 %}y{% else %}n{% endif %}{% if (-3..-1) contains -3.5 %}y{% else %}n{% endif %}
+
+## float and string bounds
+{% if (1.5..3) contains 1 %}y{% else %}n{% endif %}{% if (1.9..3) contains 1.5 %}y{% else %}n{% endif %}{% if ('2'..'4') contains 3 %}y{% else %}n{% endif %}{% if ('2'..'4') contains 1 %}y{% else %}n{% endif %}{% if ('a'..3) contains 0 %}y{% else %}n{% endif %}
+
+## floats at the bounds
+{% if (1..3) contains 1.0 %}y{% else %}n{% endif %}{% if (1..3) contains 0.999 %}y{% else %}n{% endif %}{% if (1..3) contains 3.001 %}y{% else %}n{% endif %}{% if (1..3) contains -0.0 %}y{% else %}n{% endif %}{% if (0..3) contains -0.0 %}y{% else %}n{% endif %}

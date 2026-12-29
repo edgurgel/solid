@@ -17,9 +17,14 @@
 * Rendering with a `custom_filters` module is faster. A standard filter that the module doesn't
   define no longer raises and rescues an `UndefinedFunctionError` on every call. On the benchmark
   fixtures that set one, renders are 1.3× to 1.6× faster
+* `sum` on a range with no property adds the integers with a formula instead of building a list.
 
 ## Bug fixes
 
+* `contains` on a range checks the number on the right against the range, as in Liquid.
+  `{% assign r = (1..3) %}{% if r contains 2 %}` used to be false for every value. An integer
+  is contained when the range steps through it, and a float or decimal when it is between the
+  bounds, so `r contains 2.5` is true. Strings and other values are never contained
 * `escape` keeps `nil` as `nil`, as in Liquid. `{% assign x = nil | escape %}{% if x %}` used
   to be true, because `escape` returned an empty string
 * `if` and `unless` report the right error when the end tag is missing. An extra `else` no

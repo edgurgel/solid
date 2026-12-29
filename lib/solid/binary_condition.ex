@@ -77,6 +77,17 @@ defmodule Solid.BinaryCondition do
   def eval({v1, :contains, v2}) when is_map(v1) and not is_struct(v1),
     do: {:ok, Map.has_key?(v1, v2)}
 
+  # A range contains the integers it steps through. With a step of 1, as in a range literal,
+  # it also contains any number between its bounds: `(1..3) contains 2.5` is true. Anything
+  # else, strings and other ranges included, is not contained
+  def eval({%Range{} = v1, :contains, v2}) when is_integer(v2), do: {:ok, v2 in v1}
+
+  def eval({%Range{step: 1} = v1, :contains, v2}) when is_float(v2) or is_struct(v2, Decimal) do
+    with {:ok, true} <- compare_decimals(v1.first, :<=, v2) do
+      compare_decimals(v2, :<=, v1.last)
+    end
+  end
+
   # A string contains `blank` and `empty`, which read as `""` here
   def eval({v1, :contains, %struct{}}) when is_binary(v1) and struct in @blank_literals,
     do: {:ok, true}

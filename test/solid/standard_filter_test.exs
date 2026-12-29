@@ -237,6 +237,20 @@ defmodule Solid.StandardFilterTest do
     end
   end
 
+  describe "sum/2 on a range" do
+    test "adds the integers without building a list" do
+      assert StandardFilter.sum(1..1_000_000_000_000) == 500_000_000_000_500_000_000_000
+    end
+
+    test "follows the step" do
+      assert StandardFilter.sum(10..1//-3) == 22
+    end
+
+    test "is 0 for an empty range" do
+      assert StandardFilter.sum(3..1//1) == 0
+    end
+  end
+
   describe "url_decode/1" do
     test "is an error when the result is not valid UTF-8" do
       for input <- ["%FF", "a%FFb", "a%C3", "%C0%80", "%ED%A0%80", "%F4%90%80%80", <<0xFF>>] do
