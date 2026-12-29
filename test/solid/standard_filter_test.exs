@@ -33,10 +33,33 @@ defmodule Solid.StandardFilterTest do
       end
     end
 
-    test "is kept when it is not a valid timestamp" do
-      for input <- ["99999999999999", "-5", "3.7"] do
+    test "may have leading zeros" do
+      assert StandardFilter.date("0000000000000946684800", "%Y-%m-%d") == "2000-01-01"
+      assert StandardFilter.date("00", "%Y-%m-%d %H:%M:%S") == "1970-01-01 00:00:00"
+    end
+
+    test "is read up to the last second of the year 9999" do
+      assert StandardFilter.date("253402300799", "%Y-%m-%d %H:%M:%S") == "9999-12-31 23:59:59"
+    end
+
+    test "is kept when it is past the year 9999" do
+      # `"20201231120000"` is not read as 31 December 2020 at noon
+      for input <- ["253402300800", "999999999999", "20201231120000", "2020123112000"] do
         assert StandardFilter.date(input, "%Y") == input
       end
+    end
+
+    test "is kept when it is not a valid timestamp" do
+      for input <- ["99999999999999", "-5", "+5", "-0", "3.7", "1_000", " 946684800", "١٢"] do
+        assert StandardFilter.date(input, "%Y") == input
+      end
+    end
+
+    test "is read whatever its length without being slow" do
+      digits = String.duplicate("9", 100_000)
+      {microseconds, result} = :timer.tc(fn -> StandardFilter.date(digits, "%Y") end)
+      assert result == digits
+      assert microseconds < 1_000_000
     end
   end
 

@@ -27,7 +27,8 @@
   is no longer reported as a missing `endunless`
 * `date` reads a string of digits as a Unix timestamp whatever its length, as in Liquid. Shorter
   strings used to be read as a spreadsheet date (`"45000"`) or a date without separators
-  (`"20201231"`), or were returned as they are (`"946684800"`)
+  (`"20201231"`), or were returned as they are (`"946684800"`). A timestamp past the year 9999 is
+  returned as it is
 
 # 1.5.4 (2026-12-25)
 
