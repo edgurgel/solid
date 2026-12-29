@@ -52,7 +52,13 @@ defmodule Solid.StandardFilter do
       mod_or_callback.(func, args)
     else
       with {:ok, func} <- existing_function(mod_or_callback, func) do
-        {:ok, Kernel.apply(mod_or_callback, func, args)}
+        arity = length(args)
+
+        # `existing_function/2` has loaded the module, so `function_exported?/3`
+        # can be trusted even with lazy code loading
+        if function_exported?(mod_or_callback, func, arity),
+          do: {:ok, Kernel.apply(mod_or_callback, func, args)},
+          else: find_correct_function(mod_or_callback, func, arity, loc)
       end
     end
   rescue
