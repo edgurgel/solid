@@ -3,6 +3,17 @@
 ## Enhancements
 
 * Add the `h` filter, the same as `escape`
+* Nesting is limited to 100 levels, so a template can't nest without end (#50):
+  * Parsing: more than 100 blocks nested inside each other (`if`, `for`, `case`, `capture`, ...,
+    and custom tags that use `Solid.Parser.parse_until/3`) is the parser error "Nesting too deep".
+    Nothing after it is parsed. A `comment` can't open past 100 levels either, but the comments
+    nested inside it are not counted. The error is never returned to the tag that is parsing,
+    built-in or custom, so no tag can catch or reword it: parsing stops wherever it happens
+  * Rendering: a partial that renders itself, or partials and `for`/`tablerow` loops nested more
+    than 100 levels, writes `Liquid error (line 1): Nesting too deep` where it stops, and the rest
+    of the template still renders. The error is a `Solid.StackLevelError` in the list of errors
+    `Solid.render/3` returns
+* `Solid.Context` has two new fields used for this: `partial_depth` and `scope_depth`
 
 ## Bug fixes
 

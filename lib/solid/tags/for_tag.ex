@@ -148,7 +148,21 @@ defmodule Solid.Tags.ForTag do
 
     defp do_for([], tag, _for_name, context, _options), do: {tag.else_body, context}
 
-    defp do_for(
+    # The body of a loop is a scope of its own, and scopes can't be nested
+    # without limit
+    defp do_for(enumerable, tag, for_name, context, options) do
+      case Solid.Context.push_scope(context) do
+        {:ok, loop_context} ->
+          {result, loop_context} = do_loop(enumerable, tag, for_name, loop_context, options)
+          {result, %{loop_context | scope_depth: context.scope_depth}}
+
+        :error ->
+          exception = %Solid.StackLevelError{loc: tag.loc}
+          {Exception.message(exception), Solid.Context.put_errors(context, exception)}
+      end
+    end
+
+    defp do_loop(
            enumerable,
            %Solid.Tags.ForTag{variable: variable} = tag,
            for_name,

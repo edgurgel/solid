@@ -41,6 +41,23 @@ defmodule Solid.Tags.RenderTagTest do
     def read_template_file("current_line", _opts) do
       {:ok, "{% current_line %}"}
     end
+
+    def read_template_file("itself", _opts) do
+      {:ok, "\n<{% render 'itself' %}>"}
+    end
+
+    def read_template_file("ping", _opts) do
+      {:ok, "ping {% render 'pong' %}"}
+    end
+
+    def read_template_file("pong", _opts) do
+      {:ok, "pong {% render 'ping' %}"}
+    end
+
+    def read_template_file("countdown", _opts) do
+      {:ok,
+       "{{ n }} {% assign n = n | minus: 1 %}{% if n > 0 %}{% render 'countdown', n: n %}{% endif %}"}
+    end
   end
 
   defp parse(template, opts \\ []) do
@@ -369,6 +386,85 @@ defmodule Solid.Tags.RenderTagTest do
                {[
                   [["1"]]
                 ], context}
+    end
+  end
+
+  describe "nesting limit" do
+    defp render(template, vars \\ %{}) do
+      {:ok, result, errors} =
+        template
+        |> Solid.parse!()
+        |> Solid.render(vars, file_system: {TestFileSystem, nil})
+
+      {IO.iodata_to_binary(result), errors}
+    end
+
+    test "a partial that renders itself stops after 100 levels" do
+      {result, errors} = render("[{% render 'itself' %}]")
+
+      message = "Liquid error (line 2): Nesting too deep"
+
+      assert result ==
+               "[" <> String.duplicate("\n<", 100) <> message <> String.duplicate(">", 100) <> "]"
+
+      assert [%Solid.StackLevelError{loc: %Loc{line: 2}} = error] =
+               errors
+
+      assert Exception.message(error) == message
+    end
+
+    test "partials that render each other" do
+      {result, [error]} = render("{% render 'ping' %}")
+
+      assert result ==
+               String.duplicate("ping pong ", 50) <>
+                 "Liquid error (line 1): Nesting too deep"
+
+      assert %Solid.StackLevelError{} = error
+    end
+
+    test "100 levels of partials render" do
+      {result, errors} = render("{% render 'countdown', n: 100 %}")
+
+      assert result == Enum.map_join(100..1//-1, &"#{&1} ")
+      assert errors == []
+    end
+
+    test "partials rendered one after the other are not nested" do
+      {result, errors} = render(String.duplicate("{% render 'second' %}", 300))
+
+      assert result == String.duplicate("hello there", 300)
+      assert errors == []
+    end
+
+    test "the for loops around a render tag don't count in the partial" do
+      template =
+        "{% for i in (1..2) %}{% for j in (1..2) %}{% render 'countdown', n: 100 %}{% endfor %}{% endfor %}"
+
+      {_result, errors} = render(template)
+
+      assert errors == []
+    end
+
+    test "a render tag inside for loops nested too deep" do
+      open = String.duplicate("{% for i in (1..1) %}", 99)
+      close = String.duplicate("{% endfor %}", 99)
+
+      assert {"hello there", []} = render(open <> "{% render 'second' %}" <> close)
+
+      assert {"Liquid error (line 1): Nesting too deep", [%Solid.StackLevelError{}]} =
+               render(
+                 "{% for i in (1..1) %}" <>
+                   open <> "{% render 'second' %}" <> close <> "{% endfor %}"
+               )
+    end
+
+    test "render! doesn't raise" do
+      template = Solid.parse!("{% render 'itself' %}")
+
+      assert template
+             |> Solid.render!(%{}, file_system: {TestFileSystem, nil})
+             |> IO.iodata_to_binary() =~ "Nesting too deep"
     end
   end
 end

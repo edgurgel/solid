@@ -22,6 +22,7 @@ defmodule Solid.Tags.CommentTag do
   @impl true
   def parse("comment", loc, context) do
     with {:ok, _tokens, context} <- Lexer.tokenize_tag_end(context),
+         :ok <- Parser.check_depth!(context),
          {:ok, context} <- ignore_body(context) do
       {:ok, %__MODULE__{loc: loc}, context}
     end

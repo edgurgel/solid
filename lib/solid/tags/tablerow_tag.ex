@@ -126,7 +126,20 @@ defmodule Solid.Tags.TablerowTag do
       with {:ok, enumerable, context} <- enumerable(tag.enumerable, context, options),
            {:ok, enumerable, length, cols, context} <-
              apply_parameters(enumerable, tag, context, options) do
-        render_table_row(enumerable, length, cols, tag, context, options)
+        # The rows are a scope of their own, even when there is nothing to loop
+        # over, and scopes can't be nested without limit
+        case Solid.Context.push_scope(context) do
+          {:ok, row_context} ->
+            {result, row_context} =
+              render_table_row(enumerable, length, cols, tag, row_context, options)
+
+            {result, %{row_context | scope_depth: context.scope_depth}}
+
+          :error ->
+            exception = %Solid.StackLevelError{loc: tag.loc}
+            context = Solid.Context.put_errors(context, exception)
+            {[~s(<tr class="row1">\n), Exception.message(exception)], context}
+        end
       else
         # nil and false render nothing at all, not even an empty row
         {:skip, context} ->

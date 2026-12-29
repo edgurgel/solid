@@ -52,6 +52,9 @@ defmodule CurrentYear do
 end
 ```
 
+A block tag parses its body with `Solid.Parser.parse_until/3`, which also counts how deep the
+block is nested. See [Nesting limit](#nesting-limit).
+
 Now to use it simply pass a `:tags` option to `Solid.parse/2` including your custom tag:
 
 ```elixir
@@ -124,6 +127,33 @@ The callback must return either `{:ok, value}` or `:error`.
 A custom filter that raises `ArgumentError` renders `Liquid error (line N): ` followed by the
 exception's message, and the error is collected. The message is not escaped, so it should not
 include untrusted input.
+
+## Nesting limit
+
+A template can nest up to 100 levels:
+
+- **Parsing**: more than 100 blocks nested inside each other is an error. A `comment` can't open past 100 levels either, though the comments nested inside don't count.
+
+  ```elixir
+  template = String.duplicate("{% if true %}", 101) <> String.duplicate("{% endif %}", 101)
+  {:error, %Solid.TemplateError{errors: [%Solid.ParserError{reason: "Nesting too deep"}]}} =
+    Solid.parse(template)
+  ```
+
+- **Rendering**: a partial that renders itself stops at the 101st level. So do `for` and `tablerow` loops nested with partials: each partial a template is nested in counts as one level, and each loop open in the current template as another. The error is written where the rendering stops, the rest of the template still renders, and a `Solid.StackLevelError` is added to the errors.
+
+  ```elixir
+  # _menu.liquid: <ul>{% render "menu" %}</ul>
+  {:ok, result, [%Solid.StackLevelError{}]} =
+    Solid.render(Solid.parse!(~s({% render "menu" %})), %{}, file_system: file_system)
+
+  to_string(result) =~ "Liquid error (line 1): Nesting too deep"
+  ```
+
+A custom tag is covered as long as it parses its body with `Solid.Parser.parse_until/3` and passes the `Solid.Context` it receives to what it renders. If it opens a scope of its own while rendering, it can count it with `Solid.Context.push_scope/1`.
+
+The limit is on depth only, not on how much work a template does. A partial that renders itself twice still makes 2^100 renders before it stops, and loops nested over large collections still take as long as they take. Templates from untrusted sources need a time limit of their own, such
+as rendering in a task with a timeout.
 
 ## Strict rendering
 
