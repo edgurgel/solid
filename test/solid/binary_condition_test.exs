@@ -141,6 +141,38 @@ defmodule Solid.BinaryConditionTest do
       assert eval({%{}, :contains, "foo"}) == {:ok, false}
     end
 
+    test "contains on a range checks its integers" do
+      for v <- [1, 2, 3], do: assert(eval({1..3//1, :contains, v}) == {:ok, true})
+      for v <- [0, 4, -1], do: assert(eval({1..3//1, :contains, v}) == {:ok, false})
+      assert eval({2..2//1, :contains, 2}) == {:ok, true}
+      assert eval({3..1//1, :contains, 2}) == {:ok, false}
+      assert eval({1..1_000_000_000_000//1, :contains, 999_999_999_999}) == {:ok, true}
+    end
+
+    test "contains on a range with a step other than 1 checks the integers it steps through" do
+      assert eval({1..7//3, :contains, 4}) == {:ok, true}
+      assert eval({1..7//3, :contains, 5}) == {:ok, false}
+      assert eval({3..1//-1, :contains, 2}) == {:ok, true}
+      assert eval({1..7//3, :contains, 4.0}) == {:ok, false}
+    end
+
+    test "contains on a range checks numbers against its bounds" do
+      assert eval({1..3//1, :contains, 2.5}) == {:ok, true}
+      assert eval({1..3//1, :contains, 3.0}) == {:ok, true}
+      assert eval({1..3//1, :contains, 3.5}) == {:ok, false}
+      assert eval({1..3//1, :contains, 0.5}) == {:ok, false}
+      assert eval({3..1//1, :contains, 2.0}) == {:ok, false}
+      assert eval({1..3//1, :contains, Decimal.new("2.5")}) == {:ok, true}
+      assert eval({1..3//1, :contains, Decimal.new("3.5")}) == {:ok, false}
+      assert eval({1..3//1, :contains, Decimal.new("NaN")}) == {:ok, false}
+    end
+
+    test "contains on a range is false for anything but a number" do
+      for v <- ["2", true, nil, [2], %{"a" => 2}, 1..2//1, %Solid.Literal.Empty{}] do
+        assert eval({1..3//1, :contains, v}) == {:ok, false}
+      end
+    end
+
     test "maps are equal by value and have no order" do
       map = %{"a" => 1, "b" => [1, 2]}
 

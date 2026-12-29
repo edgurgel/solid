@@ -763,7 +763,12 @@ defmodule Solid.StandardFilter do
   11
   """
   @spec sum(term, term) :: number
-  def sum(input, property \\ nil) do
+  def sum(input, property \\ nil)
+
+  # A range holds only integers, so its sum has a closed formula and no list is built
+  def sum(%Range{} = range, nil), do: Enum.sum(range)
+
+  def sum(input, property) do
     property = if property, do: to_str(property), else: nil
 
     # Track if any value is a float
