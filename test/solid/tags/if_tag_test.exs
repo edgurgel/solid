@@ -322,6 +322,27 @@ defmodule Solid.Tags.IfTagTest do
       assert parse(template) == {:error, "Expected 'endif'", %{column: 48, line: 1}}
     end
 
+    test "error missing end tag after an extra else" do
+      assert parse("{% if a %}b{% else %}c{% else %}d") ==
+               {:error, "Expected 'endif'", %{line: 1, column: 34}}
+
+      assert parse("{% unless a %}b{% else %}c{% else %}d") ==
+               {:error, "Expected 'endunless'", %{line: 1, column: 38}}
+    end
+
+    test "error missing endif of an if nested in unless" do
+      assert parse("{% unless a %}{% if b %}c") ==
+               {:error,
+                "Expected one of 'elsif', 'else', 'endunless' tags. Got: Expected 'endif'",
+                %{line: 1, column: 26}}
+
+      assert parse("{% unless a %}b{% else %}{% if c %}d") ==
+               {:error, "Expected 'endunless' tag. Got: Expected 'endif'", %{line: 1, column: 37}}
+
+      assert parse("{% unless a %}b{% else %}c{% else %}{% if d %}e") ==
+               {:error, "Expected 'endunless'. Got: Expected 'endif'", %{line: 1, column: 48}}
+    end
+
     test "unexpected tag after else" do
       template = """
       {% if true %}

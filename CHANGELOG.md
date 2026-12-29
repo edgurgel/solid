@@ -19,6 +19,9 @@
 
 * `escape` keeps `nil` as `nil`, as in Liquid. `{% assign x = nil | escape %}{% if x %}` used
   to be true, because `escape` returned an empty string
+* `if` and `unless` report the right error when the end tag is missing. An extra `else` no
+  longer gives "Expected 'endif'. Got: Expected endif", and an unclosed `if` inside an `unless`
+  is no longer reported as a missing `endunless`
 
 # 1.5.4 (2026-12-25)
 

@@ -25,12 +25,14 @@ defmodule Solid.Tags.IfTag do
   defp ignore_until_end(starting_tag_name, _tag_name, context) do
     tags = if starting_tag_name == "if", do: "endif", else: "endunless"
 
-    case Parser.parse_until(context, tags, "Expected endif") do
+    expected = "Expected '#{tags}'"
+
+    case Parser.parse_until(context, tags, expected) do
       {:ok, _result, _tag_name, _tokens, context} ->
         {:ok, context}
 
-      {:error, "Expected 'endif'", meta} ->
-        {:error, "Expected '#{tags}'", meta}
+      {:error, ^expected, _meta} = error ->
+        error
 
       {:error, reason, meta} ->
         {:error, "Expected '#{tags}'. Got: #{reason}", meta}
@@ -92,12 +94,14 @@ defmodule Solid.Tags.IfTag do
     tags = if starting_tag_name == "if", do: ~w(elsif else endif), else: ~w(elsif else endunless)
     expected_end_tag = if starting_tag_name == "if", do: "endif", else: "endunless"
 
-    case Parser.parse_until(context, tags, "Expected 'endif'") do
+    expected = "Expected '#{expected_end_tag}'"
+
+    case Parser.parse_until(context, tags, expected) do
       {:ok, result, tag_name, tokens, context} ->
         {:ok, result, tag_name, tokens, context}
 
-      {:error, "Expected 'endif'", meta} ->
-        {:error, "Expected '#{expected_end_tag}'", meta}
+      {:error, ^expected, _meta} = error ->
+        error
 
       {:error, reason, meta} ->
         {:error, "Expected one of '#{Enum.join(tags, "', '")}' tags. Got: #{reason}", meta}
@@ -129,12 +133,14 @@ defmodule Solid.Tags.IfTag do
     tag = if starting_tag_name == "if", do: ~w(endif else elsif), else: ~w(endunless else elsif)
     expected_tag = if starting_tag_name == "if", do: "endif", else: "endunless"
 
-    case Parser.parse_until(context, tag, "Expected 'endif'") do
+    expected = "Expected '#{expected_tag}'"
+
+    case Parser.parse_until(context, tag, expected) do
       {:ok, result, tag_name, _tokens, context} ->
         {:ok, result, tag_name, context}
 
-      {:error, "Expected 'endif'", meta} ->
-        {:error, "Expected '#{expected_tag}'", meta}
+      {:error, ^expected, _meta} = error ->
+        error
 
       {:error, reason, meta} ->
         {:error, "Expected '#{expected_tag}' tag. Got: #{reason}", meta}

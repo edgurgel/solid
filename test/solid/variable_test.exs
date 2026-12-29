@@ -223,7 +223,7 @@ defmodule Solid.VariableTest do
     end
 
     test "empty tokens" do
-      assert parse("") == {:error, "Variable expected", %{line: 1, column: 3}}
+      assert parse("") == {:error, "Argument expected", %{line: 1, column: 3}}
     end
 
     test "broken accesses" do
