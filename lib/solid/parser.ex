@@ -11,6 +11,29 @@ defmodule Solid.Parser do
   @type entry :: Text.t() | Object.t() | Solid.Renderable.t()
   @type parse_tree :: [entry]
 
+  @max_depth Solid.Limits.max_depth()
+  @nesting_too_deep "Nesting too deep"
+
+  @doc """
+  How many blocks can be nested inside each other. A template that nests more
+  fails to parse with the error "Nesting too deep"
+  """
+  @spec max_depth :: pos_integer
+  def max_depth, do: @max_depth
+
+  # An error that ends parsing. It is thrown rather than returned, so that no
+  # tag can wrap it in a message of its own or recover from it
+  @abort :solid_parse_abort
+
+  @doc false
+  # Throws "Nesting too deep" when `context` is past `max_depth/0` levels
+  @spec check_depth!(ParserContext.t()) :: :ok
+  def check_depth!(%ParserContext{depth: depth} = context) when depth >= @max_depth do
+    throw({@abort, @nesting_too_deep, %{line: context.line, column: context.column}})
+  end
+
+  def check_depth!(_context), do: :ok
+
   @doc """
   Parse text
 
@@ -43,7 +66,7 @@ defmodule Solid.Parser do
   end
 
   defp parse(context, acc, errors) do
-    case parse_liquid_entry(context) do
+    case parse_top_entry(context) do
       {:ok, result, context} ->
         acc = result ++ acc
         parse(context, acc, errors)
@@ -52,12 +75,21 @@ defmodule Solid.Parser do
         errors = [{reason, loc} | errors]
         parse(context, acc, errors)
 
+      {@abort, reason, loc} ->
+        {:error, Enum.reverse([{reason, loc} | errors])}
+
       :ok ->
         case {acc, errors} do
           {acc, []} -> {:ok, Enum.reverse(acc)}
           {_, errors} -> {:error, Enum.reverse(errors)}
         end
     end
+  end
+
+  defp parse_top_entry(context) do
+    parse_liquid_entry(context)
+  catch
+    {@abort, _reason, _loc} = abort -> abort
   end
 
   @doc """
@@ -72,11 +104,25 @@ defmodule Solid.Parser do
 
   If one of the tags is found return what was parsed until such tag was found
   If none of the tags are found, returns the error tuple with the `reason`
+
+  Each call nested inside another one is a level deeper. Past `max_depth/0` levels
+  parsing stops with the error "Nesting too deep". That error is not returned to the
+  tag: it ends parsing as soon as it happens, so it is the last one reported
   """
   @spec parse_until(ParserContext.t(), tags :: [binary] | binary, reason :: binary) ::
           {:ok, parse_tree, binary, Lexer.tokens(), ParserContext.t()}
           | {:error, binary, Lexer.loc()}
-  def parse_until(context, tags, reason), do: parse_until(context, tags, reason, [], context.mode)
+  def parse_until(%ParserContext{depth: depth} = context, tags, reason) do
+    check_depth!(context)
+
+    case parse_until(%{context | depth: depth + 1}, tags, reason, [], context.mode) do
+      {:ok, entries, tag_name, tokens, context} ->
+        {:ok, entries, tag_name, tokens, %{context | depth: depth}}
+
+      error ->
+        error
+    end
+  end
 
   defp parse_until(context, tags, reason, acc, expected_mode) do
     case maybe_tokenize_tag(tags, context) do

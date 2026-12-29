@@ -118,19 +118,12 @@ defmodule Solid.Tags.RenderTag do
 
       case result do
         {:ok, template} ->
-          {inner_contexts, context} = build_contexts(tag.arguments, context, options)
+          {inner_vars, context} = build_vars(tag.arguments, context, options)
 
           {rendered_text, context} =
-            Enum.reduce(inner_contexts, {[], context}, fn inner_context, {result, context} ->
-              case Solid.render(template, inner_context, options) do
-                {:ok, rendered_text, errors} ->
-                  {[rendered_text | result],
-                   Solid.Context.put_errors(context, Enum.reverse(errors))}
-
-                {:error, errors, rendered_text} ->
-                  {[rendered_text | result],
-                   Solid.Context.put_errors(context, Enum.reverse(errors))}
-              end
+            Enum.reduce(inner_vars, {[], context}, fn vars, {result, context} ->
+              {rendered_text, context} = render_partial(tag, template, vars, context, options)
+              {[rendered_text | result], context}
             end)
 
           {Enum.reverse(rendered_text), context}
@@ -140,20 +133,38 @@ defmodule Solid.Tags.RenderTag do
       end
     end
 
-    defp build_contexts({:with, {source, destination}}, outter_context, options) do
-      {:ok, value, outter_context} = Argument.get(source, outter_context, [], options)
-      inner_context = %Context{vars: %{destination => value}}
+    # A partial that renders itself, directly or through other partials, stops
+    # here once it is nested too deep
+    defp render_partial(tag, template, vars, context, options) do
+      case Context.new_partial(context, vars) do
+        {:ok, inner_context} ->
+          case Solid.render(template, inner_context, options) do
+            {:ok, rendered_text, errors} ->
+              {rendered_text, Context.put_errors(context, Enum.reverse(errors))}
 
-      {[inner_context], outter_context}
+            {:error, errors, rendered_text} ->
+              {rendered_text, Context.put_errors(context, Enum.reverse(errors))}
+          end
+
+        :error ->
+          exception = %Solid.StackLevelError{loc: tag.loc}
+          {Exception.message(exception), Context.put_errors(context, exception)}
+      end
     end
 
-    defp build_contexts({:for, {source, destination}}, outter_context, options) do
+    defp build_vars({:with, {source, destination}}, outter_context, options) do
+      {:ok, value, outter_context} = Argument.get(source, outter_context, [], options)
+
+      {[%{destination => value}], outter_context}
+    end
+
+    defp build_vars({:for, {source, destination}}, outter_context, options) do
       {:ok, value, outter_context} = Argument.get(source, outter_context, [], options)
 
       if is_list(value) do
         length = Enum.count(value)
 
-        inner_contexts =
+        inner_vars =
           value
           |> Enum.with_index(0)
           |> Enum.map(fn {v, index} ->
@@ -161,25 +172,23 @@ defmodule Solid.Tags.RenderTag do
             # `forloop` is a plain variable of the partial, not an iteration
             # variable, so a `for` loop inside the partial doesn't take it as
             # its `parentloop`.
-            %Context{vars: Map.put(%{"forloop" => forloop}, destination, v)}
+            Map.put(%{"forloop" => forloop}, destination, v)
           end)
 
-        {inner_contexts, outter_context}
+        {inner_vars, outter_context}
       else
-        inner_context = %Context{vars: %{destination => value}}
-        {[inner_context], outter_context}
+        {[%{destination => value}], outter_context}
       end
     end
 
-    defp build_contexts(args, outter_context, options) do
+    defp build_vars(args, outter_context, options) do
       {vars, outter_context} =
         Enum.reduce(args, {%{}, outter_context}, fn {k, v}, {args, outter_context} ->
           {:ok, value, outter_context} = Argument.get(v, outter_context, [], options)
           {Map.put(args, k, value), outter_context}
         end)
 
-      inner_context = %Context{vars: vars}
-      {[inner_context], outter_context}
+      {[vars], outter_context}
     end
 
     defp build_forloop_map(index, length) do

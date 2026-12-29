@@ -14,6 +14,7 @@ defmodule Solid do
           | Solid.ArgumentError.t()
           | Solid.WrongFilterArityError.t()
           | Solid.FileSystem.Error.t()
+          | Solid.StackLevelError.t()
           | Solid.TemplateError.t()
 
   defmodule Template do

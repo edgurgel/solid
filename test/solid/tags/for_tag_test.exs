@@ -441,6 +441,75 @@ defmodule Solid.Tags.ForTagTest do
     end
   end
 
+  describe "nesting limit" do
+    defp nested_for(depth, body \\ "body") do
+      String.duplicate("{% for i in items %}", depth) <>
+        body <> String.duplicate("{% endfor %}", depth)
+    end
+
+    defp render_nested(template, vars) do
+      {:ok, result, errors} = template |> Solid.parse!() |> Solid.render(vars)
+      {IO.iodata_to_binary(result), errors}
+    end
+
+    test "99 nested loops render" do
+      assert render_nested(nested_for(99), %{"items" => [1]}) == {"body", []}
+    end
+
+    test "the 100th nested loop is an error, once per time it is reached" do
+      message = "Liquid error (line 1): Nesting too deep"
+
+      assert {^message, [%Solid.StackLevelError{} = error]} =
+               render_nested(nested_for(100), %{"items" => [1]})
+
+      assert Exception.message(error) == message
+
+      template = "{% for i in pair %}" <> nested_for(99) <> "{% endfor %}"
+
+      assert {result, [_, _]} = render_nested(template, %{"items" => [1], "pair" => [1, 2]})
+      assert result == message <> message
+    end
+
+    test "a loop without items doesn't count" do
+      assert render_nested(nested_for(100), %{"items" => []}) == {"", []}
+
+      template = nested_for(99, "{% for i in none %}{% else %}else{% endfor %}")
+      assert render_nested(template, %{"items" => [1]}) == {"else", []}
+    end
+
+    test "loops one after the other are not nested" do
+      template = String.duplicate("{% for i in items %}{{ i }}{% endfor %}", 300)
+      assert render_nested(template, %{"items" => [1]}) == {String.duplicate("1", 300), []}
+    end
+
+    test "a loop left with break or continue is not nested in the next one" do
+      loop =
+        "{% for i in items %}{% for j in items %}{% break %}{% endfor %}{% continue %}{% endfor %}"
+
+      template = String.duplicate(loop, 60) <> nested_for(99)
+
+      assert render_nested(template, %{"items" => [1]}) == {"body", []}
+    end
+
+    test "tablerow counts as a loop, even without items" do
+      rows = "{% tablerow i in rows %}cell{% endtablerow %}"
+      message = "Liquid error (line 1): Nesting too deep"
+
+      assert {~s(<tr class="row1">\n<td class="col1">cell</td></tr>\n), []} =
+               render_nested(nested_for(98, rows), %{"items" => [1], "rows" => [1]})
+
+      for rows_value <- [[1], []] do
+        {result, errors} =
+          render_nested(nested_for(99, rows), %{"items" => [1], "rows" => rows_value})
+
+        assert result == ~s(<tr class="row1">\n) <> message
+        assert [%Solid.StackLevelError{}] = errors
+      end
+
+      assert render_nested(nested_for(99, rows), %{"items" => [1], "rows" => nil}) == {"", []}
+    end
+  end
+
   describe "blank bodies" do
     test "whitespace is removed from both bodies when both are blank" do
       template = ~s<{% for i in xs %} {% assign a = i %} {% else %} {% endfor %}>

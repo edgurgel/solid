@@ -8,7 +8,9 @@ defmodule Solid.Context do
             registers: %{},
             errors: [],
             matcher_module: Solid.Matcher,
-            tags: Solid.Tag.default_tags()
+            tags: Solid.Tag.default_tags(),
+            partial_depth: 0,
+            scope_depth: 0
 
   @type t :: %__MODULE__{
           vars: map,
@@ -18,9 +20,48 @@ defmodule Solid.Context do
           registers: map,
           errors: Solid.errors(),
           matcher_module: module,
-          tags: %{String.t() => module}
+          tags: %{String.t() => module},
+          partial_depth: non_neg_integer,
+          scope_depth: non_neg_integer
         }
   @type scope :: :counter_vars | :vars | :iteration_vars
+
+  @max_depth Solid.Limits.max_depth()
+
+  @doc """
+  Enter a scope nested in the current one, as the body of a `for` loop is.
+
+  Returns `:error` when the scopes are nested too deep. Partials count too:
+  each `render` the template is nested in is one level, and so is each scope
+  open in the current template.
+  """
+  @spec push_scope(t) :: {:ok, t} | :error
+  def push_scope(context) do
+    context = %{context | scope_depth: context.scope_depth + 1}
+    if overflow?(context), do: :error, else: {:ok, context}
+  end
+
+  @doc """
+  Build the context of a partial rendered from `context`. A partial starts with
+  the given `vars` only, one level deeper than the template that renders it.
+
+  Returns `:error` when the scopes are nested too deep. See `push_scope/1`.
+  """
+  @spec new_partial(t, vars :: map) :: {:ok, t} | :error
+  def new_partial(context, vars) do
+    if overflow?(context) do
+      :error
+    else
+      {:ok,
+       %__MODULE__{
+         vars: vars,
+         partial_depth: context.partial_depth + 1
+       }}
+    end
+  end
+
+  # The template's own scope counts as one
+  defp overflow?(context), do: context.partial_depth + context.scope_depth + 1 > @max_depth
 
   def put_errors(context, errors) when is_list(errors) do
     %{context | errors: errors ++ context.errors}

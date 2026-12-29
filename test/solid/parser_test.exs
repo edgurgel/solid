@@ -1732,4 +1732,135 @@ defmodule Solid.ParserTest do
                {:error, [{"Liquid tag not terminated", %{line: 1, column: 22}}]}
     end
   end
+
+  describe "nesting limit" do
+    defp nested(open, close, depth, body \\ "body") do
+      String.duplicate(open, depth) <> body <> String.duplicate(close, depth)
+    end
+
+    @blocks [
+      {"if", "{% if true %}", "{% endif %}"},
+      {"unless", "{% unless false %}", "{% endunless %}"},
+      {"else branch", "{% if false %}{% else %}", "{% endif %}"},
+      {"elsif branch", "{% if false %}{% elsif true %}", "{% endif %}"},
+      {"case", "{% case 1 %}{% when 1 %}", "{% endcase %}"},
+      {"for", "{% for i in a %}", "{% endfor %}"},
+      {"for else", "{% for i in a %}{% else %}", "{% endfor %}"},
+      {"tablerow", "{% tablerow i in a %}", "{% endtablerow %}"},
+      {"capture", "{% capture a %}", "{% endcapture %}"},
+      {"ifchanged", "{% ifchanged %}", "{% endifchanged %}"}
+    ]
+
+    for {name, open, close} <- @blocks do
+      test "#{name}: 100 nested blocks parse and 101 don't" do
+        assert {:ok, _} = parse(nested(unquote(open), unquote(close), 100))
+
+        assert {:error, [{"Nesting too deep", %{line: 1}}]} =
+                 parse(nested(unquote(open), unquote(close), 101))
+      end
+    end
+
+    test "blocks one after the other are not nested" do
+      assert {:ok, _} = parse(String.duplicate("{% if true %}body{% endif %}", 500))
+
+      assert {:ok, _} =
+               parse(nested("{% if true %}{% if true %}{% endif %}", "{% endif %}", 99))
+    end
+
+    test "blocks inside a liquid tag" do
+      template = fn depth ->
+        "{% liquid\n" <> nested("if true\n", "endif\n", depth, "echo 'body'\n") <> "%}"
+      end
+
+      assert {:ok, _} = parse(template.(100))
+      assert parse(template.(101)) == {:error, [{"Nesting too deep", %{line: 103, column: 1}}]}
+    end
+
+    test "a comment can't open past the limit" do
+      assert {:ok, _} =
+               parse(nested("{% if true %}", "{% endif %}", 99, "{% comment %}c{% endcomment %}"))
+
+      assert {:error, [{"Nesting too deep", %{line: 1, column: 1314}}]} =
+               parse(
+                 nested("{% if true %}", "{% endif %}", 100, "{% comment %}c{% endcomment %}")
+               )
+    end
+
+    test "a comment inside a liquid tag can't open past the limit" do
+      comment = "{% liquid\ncomment\nc\nendcomment\n%}"
+
+      assert {:ok, _} = parse(nested("{% if true %}", "{% endif %}", 99, comment))
+
+      assert {:error, [{"Nesting too deep", %{line: 3, column: 1}}]} =
+               parse(nested("{% if true %}", "{% endif %}", 100, comment))
+    end
+
+    test "comments nested inside a comment are not counted" do
+      assert {:ok, _} = parse(nested("{% comment %}", "{% endcomment %}", 500))
+
+      assert {:ok, _} =
+               parse(
+                 nested(
+                   "{% if true %}",
+                   "{% endif %}",
+                   99,
+                   nested("{% comment %}", "{% endcomment %}", 5)
+                 )
+               )
+    end
+
+    test "raw and inline comments are not counted" do
+      assert {:ok, _} =
+               parse(nested("{% if true %}", "{% endif %}", 100, "{% raw %}c{% endraw %}"))
+
+      assert {:ok, _} = parse(nested("{% if true %}", "{% endif %}", 100, "{% # c %}"))
+    end
+
+    test "custom block tag" do
+      tags = Map.put(Solid.Tag.default_tags(), "myblock", CustomTags.CustomBrackedWrappedTag)
+
+      assert {:ok, _} = parse(nested("{% myblock %}", "{% endmyblock %}", 100), tags: tags)
+
+      assert {:error, [{"Nesting too deep", _}]} =
+               parse(nested("{% myblock %}", "{% endmyblock %}", 101), tags: tags)
+    end
+
+    defmodule WrappingBlockTag do
+      @behaviour Solid.Tag
+      defstruct [:body]
+
+      @impl true
+      def parse("wrap", _loc, context) do
+        with {:ok, [{:end, _}], context} <- Solid.Lexer.tokenize_tag_end(context) do
+          case Parser.parse_until(context, "endwrap", "Expected endwrap") do
+            {:ok, body, _tag, _tokens, context} -> {:ok, %__MODULE__{body: body}, context}
+            {:error, reason, meta} -> {:error, "Expected endwrap. Got: " <> reason, meta}
+          end
+        end
+      end
+    end
+
+    test "custom block tag that wraps the error in a message of its own" do
+      tags = Map.put(Solid.Tag.default_tags(), "wrap", WrappingBlockTag)
+      template = String.duplicate("{% wrap %}", 5_000) <> "{% bogus %}"
+
+      assert parse(template, tags: tags) ==
+               {:error, [{"Nesting too deep", %{line: 1, column: 1011}}]}
+    end
+
+    test "it is the last error: nothing is parsed after it" do
+      template = "{% bogus %}" <> String.duplicate("{% if true %}", 5_000) <> "{% bogus %}"
+
+      assert parse(template) ==
+               {:error,
+                [
+                  {"Unexpected tag 'bogus'", %{line: 1, column: 1}},
+                  {"Nesting too deep", %{line: 1, column: 1325}}
+                ]}
+    end
+
+    test "max_depth/0" do
+      assert Parser.max_depth() == 100
+    end
+  end
 end
