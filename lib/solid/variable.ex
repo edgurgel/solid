@@ -39,7 +39,7 @@ defmodule Solid.Variable do
         end
 
       _ ->
-        {:error, "Variable expected", Solid.Parser.meta_head(tokens)}
+        {:error, "Argument expected", Solid.Parser.meta_head(tokens)}
     end
   end
 

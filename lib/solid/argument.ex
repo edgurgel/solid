@@ -32,20 +32,7 @@ defmodule Solid.Argument do
          [{:close_round, _} | rest] <- rest do
       {:ok, %Solid.Range{loc: Loc.new(meta), start: start, finish: finish}, rest}
     else
-      _ -> parse_variable(tokens)
-    end
-  end
-
-  defp parse_variable(tokens) do
-    case Variable.parse(tokens) do
-      {:ok, var, rest} ->
-        {:ok, var, rest}
-
-      {:error, "Variable expected", meta} ->
-        {:error, "Argument expected", meta}
-
-      {:error, reason, meta} ->
-        {:error, reason, meta}
+      _ -> Variable.parse(tokens)
     end
   end
 
