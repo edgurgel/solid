@@ -255,16 +255,7 @@ defmodule Solid.StandardFilter do
   end
 
   def date(date, format) when is_binary(date) do
-    # Try out best to parse whatever comes
-    parsers = [
-      # Use our own epoch date parser so that negative unix is not allowed
-      # Because that's how the ruby gem works
-      Solid.EpochDateTimeParser,
-      DateTimeParser.Parser.Serial,
-      DateTimeParser.Parser.Tokenizer
-    ]
-
-    case DateTimeParser.parse_datetime(date, assume_time: true, parsers: parsers) do
+    case parse_date(date) do
       {:ok, datetime} ->
         date(datetime, format)
 
@@ -274,6 +265,28 @@ defmodule Solid.StandardFilter do
   end
 
   def date(date, _), do: date
+
+  # A string of digits is a Unix timestamp, as an integer is. A sign is not a digit, so `"-5"`
+  # and `"+5"` are date strings
+  defp parse_date(<<digit, _::binary>> = date) when digit in ?0..?9 do
+    case Integer.parse(date) do
+      {timestamp, ""} -> DateTime.from_unix(timestamp)
+      _ -> parse_date_string(date)
+    end
+  end
+
+  defp parse_date(date), do: parse_date_string(date)
+
+  defp parse_date_string(date) do
+    # Try our best to parse whatever comes
+    parsers = [
+      # Our own epoch parser, which does not read a negative timestamp
+      Solid.EpochDateTimeParser,
+      DateTimeParser.Parser.Tokenizer
+    ]
+
+    DateTimeParser.parse_datetime(date, assume_time: true, parsers: parsers)
+  end
 
   # `Calendar.strftime/2` pads a directive such as `%10d` to whatever width it is given, one
   # character at a time, so a huge width takes seconds and gigabytes. A width has no leading
