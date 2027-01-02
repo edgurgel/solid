@@ -124,6 +124,33 @@ defmodule Solid.StandardFilterTest do
     end
   end
 
+  describe "date with the strftime directives Calendar.strftime/2 does not have" do
+    @date ~N[2024-03-05 14:07:09]
+
+    test "renders the combined directives" do
+      assert StandardFilter.date(@date, "%D|%F|%R|%T") == "03/05/24|2024-03-05|14:07|14:07:09"
+      assert StandardFilter.date(@date, "%r|%v") == "02:07:09 PM| 5-MAR-2024"
+      assert StandardFilter.date(@date, "%12F|%012F") == "  2024-03-05|002024-03-05"
+    end
+
+    test "renders %e, %h, %C, %n and %t" do
+      assert StandardFilter.date(@date, "%e|%-e|%0e|%4e") == " 5|5|05|   5"
+      assert StandardFilter.date(@date, "%h %C%n%t.") == "Mar 20\n\t."
+    end
+
+    test "%U weeks start on Sunday and %W weeks on Monday" do
+      assert StandardFilter.date(~D[2023-01-01], "%w %U %W") == "0 01 00"
+      assert StandardFilter.date(~D[2023-01-02], "%w %U %W") == "1 01 01"
+      assert StandardFilter.date(~D[2024-12-31], "%w %U %W") == "2 52 53"
+      assert StandardFilter.date(~D[2024-03-05], "%-U|%_U|%4U") == "9| 9|0009"
+    end
+
+    test "the ^ flag renders upper case" do
+      assert StandardFilter.date(@date, "%^a %^B %^b %^h %^P") == "TUE MARCH MAR MAR PM"
+      assert StandardFilter.date(@date, "%^10b|%010b") == "       MAR|0000000Mar"
+    end
+  end
+
   describe "string filters on structs" do
     test "decimals use their text form" do
       assert StandardFilter.append(Decimal.new("1995"), "cm3") == "1995.0cm3"
