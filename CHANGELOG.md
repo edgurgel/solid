@@ -34,6 +34,10 @@
   strings used to be read as a spreadsheet date (`"45000"`) or a date without separators
   (`"20201231"`), or were returned as they are (`"946684800"`). A timestamp past the year 9999 is
   returned as it is
+* The message of a `Solid.FileSystem.Error` is its reason. It used to be
+  `got %Solid.FileSystem.Error{...} while retrieving Exception.message/1 ... (expected a string)`,
+  in the list of errors `Solid.render/3` returns and in the message `Solid.render!/3` raises. A
+  reason that is not a string is inspected
 
 # 1.5.4 (2026-12-25)
 

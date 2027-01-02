@@ -24,7 +24,9 @@ defmodule Solid.FileSystem do
     @type t :: %__MODULE__{}
     defexception [:reason, :loc]
 
-    def message(reason), do: reason
+    @impl true
+    def message(%__MODULE__{reason: reason}) when is_binary(reason), do: reason
+    def message(%__MODULE__{reason: reason}), do: inspect(reason)
   end
 end
 
