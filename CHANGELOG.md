@@ -34,6 +34,9 @@
   strings used to be read as a spreadsheet date (`"45000"`) or a date without separators
   (`"20201231"`), or were returned as they are (`"946684800"`). A timestamp past the year 9999 is
   returned as it is
+* `date` supports `%C`, `%D`, `%e`, `%F`, `%h`, `%n`, `%R`, `%r`, `%T`, `%t`, `%U`, `%v`, `%W`
+  and `%w`, and the `^` flag (`%^b`), as in Liquid. One of them anywhere in the format used to
+  make the whole output empty
 
 # 1.5.4 (2026-12-25)
 

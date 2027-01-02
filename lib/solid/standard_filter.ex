@@ -218,6 +218,15 @@ defmodule Solid.StandardFilter do
       digits, as in `%6N`
     * `%V` - the ISO 8601 week number
     * `%G` and `%g` - the year the ISO 8601 week belongs to, in 4 and 2 digits
+    * `%U` and `%W` - the week number of the year, for weeks that start on Sunday and on Monday
+    * `%w` - the day of the week, from 0 for Sunday to 6
+    * `%e` - the day of the month, padded with a space
+    * `%C` - the century, as in 20 for 2024
+    * `%h` - the same as `%b`
+    * `%D`, `%F`, `%R`, `%T`, `%r` and `%v` - the same as `%m/%d/%y`, `%Y-%m-%d`, `%H:%M`,
+      `%H:%M:%S`, `%I:%M:%S %p` and `%e-%^b-%Y`
+    * `%n` and `%t` - a newline and a tab
+    * the `^` flag - upper case, as in `%^b`
 
   To get the current time, pass the special word `"now"` (or `"today"`) to `date`.
 
@@ -229,6 +238,8 @@ defmodule Solid.StandardFilter do
   " 9| 9"
   iex> Solid.StandardFilter.date("2024-12-30 09:00:00.005Z", "%L|%6N|%G-W%V")
   "005|005000|2025-W01"
+  iex> Solid.StandardFilter.date("2024-03-05 14:07:09Z", "%e %^b|%F|%T")
+  " 5 MAR|2024-03-05|14:07:09"
   """
   @spec date(term, term) :: String.t()
   def date(date, format) when format in [nil, ""] or is_struct(format, Empty), do: date
@@ -306,9 +317,17 @@ defmodule Solid.StandardFilter do
   # Replaces the directives that `Calendar.strftime/2` does not have. `%%` is matched so that the
   # `k` in `%%k` stays text.
   defp expand_directives(format, date) do
-    Regex.replace(~r/%%|%([-_0]?)(\d*)([klNLVGg])/, format, fn
-      "%%", _, _, _ -> "%%"
-      _, flag, width, directive -> expand_directive(directive, flag, width, date)
+    Regex.replace(~r/%%|%([-_0^]*)(\d*)([a-zA-Z])/, format, fn
+      "%%", _, _, _ ->
+        "%%"
+
+      _, flags, width, directive ->
+        padding_flag = flags |> String.replace("^", "") |> String.slice(-1, 1)
+        expanded = expand_directive(directive, padding_flag, width, date)
+
+        if String.contains?(flags, "^"),
+          do: date |> Calendar.strftime(expanded) |> String.upcase(),
+          else: expanded
     end)
   end
 
@@ -335,6 +354,50 @@ defmodule Solid.StandardFilter do
   defp expand_directive("g", flag, width, date) do
     {year, _week} = iso_week(date)
     pad_number(rem(year, 100), flag, width_or(width, 2))
+  end
+
+  defp expand_directive("U", flag, width, date) do
+    pad_number(week_of_year(date, :sunday), flag, width_or(width, 2))
+  end
+
+  defp expand_directive("W", flag, width, date) do
+    pad_number(week_of_year(date, :monday), flag, width_or(width, 2))
+  end
+
+  defp expand_directive("w", flag, width, date) do
+    pad_number(Date.day_of_week(date, :sunday) - 1, flag, width_or(width, 1))
+  end
+
+  defp expand_directive("C", flag, width, date) do
+    pad_number(div(date.year, 100), flag, width_or(width, 2))
+  end
+
+  defp expand_directive("e", "", width, _date), do: "%_#{width}d"
+  defp expand_directive("e", flag, width, _date), do: "%#{flag}#{width}d"
+  defp expand_directive("h", flag, width, _date), do: "%#{flag}#{width}b"
+
+  defp expand_directive("D", flag, width, date), do: combined("%m/%d/%y", flag, width, date)
+  defp expand_directive("F", flag, width, date), do: combined("%Y-%m-%d", flag, width, date)
+  defp expand_directive("R", flag, width, date), do: combined("%H:%M", flag, width, date)
+  defp expand_directive("T", flag, width, date), do: combined("%H:%M:%S", flag, width, date)
+  defp expand_directive("r", flag, width, date), do: combined("%I:%M:%S %p", flag, width, date)
+
+  defp expand_directive("v", flag, width, date),
+    do: "%_d-%b-%Y" |> combined(flag, width, date) |> String.upcase()
+
+  defp expand_directive("n", _flag, _width, _date), do: "\n"
+  defp expand_directive("t", _flag, _width, _date), do: "\t"
+
+  defp expand_directive(directive, flag, width, _date), do: "%#{flag}#{width}#{directive}"
+
+  defp combined(format, flag, width, date) do
+    padding = if flag == "0", do: "0", else: " "
+    date |> Calendar.strftime(format) |> String.pad_leading(width_or(width, 0), padding)
+  end
+
+  # Days before the first Sunday (or Monday) of the year are in week 0
+  defp week_of_year(date, starting_on) do
+    div(Date.day_of_year(date) + 7 - Date.day_of_week(date, starting_on), 7)
   end
 
   defp fraction(%{microsecond: {microsecond, _precision}}, digits) do
